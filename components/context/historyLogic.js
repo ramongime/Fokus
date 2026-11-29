@@ -181,11 +181,12 @@ export const getOldestHistoryMonthKey = (now) =>
 
 // 45 -> "45 min", 125 -> "2h05", 120 -> "2h"
 export const formatMinutes = (minutes) => {
-  if (minutes < 60) {
-    return `${minutes} min`;
+  const safe = Math.max(0, Math.round(minutes));
+  if (safe < 60) {
+    return `${safe} min`;
   }
-  const hours = Math.floor(minutes / 60);
-  const rest = minutes % 60;
+  const hours = Math.floor(safe / 60);
+  const rest = safe % 60;
   return rest === 0 ? `${hours}h` : `${hours}h${pad(rest)}`;
 };
 
@@ -222,7 +223,7 @@ export const historyFromLegacyStats = (stats, focusMinutes) => {
 // Limita dados corrompidos ou de um backup adulterado (um número gigante travaria a tela
 // do timer, que desenha uma bolinha por foco).
 export const MAX_DAY_MINUTES = 24 * 60;
-const MAX_TASK_ID_LENGTH = 64;
+export const MAX_TASK_ID_LENGTH = 64;
 
 // Filtra entradas corrompidas ao carregar o histórico salvo no dispositivo (ou um backup)
 export const normalizeHistory = (raw) => {
@@ -261,7 +262,9 @@ const isCount = (value) =>
 const toCount = (value) => Math.min(Math.floor(value), MAX_DAY_MINUTES);
 
 const safeMinutesOf = (entry) =>
-  isCount(entry?.minutes) ? Math.min(entry.minutes, MAX_DAY_MINUTES) : 0;
+  isCount(entry?.minutes)
+    ? Math.min(Math.round(entry.minutes), MAX_DAY_MINUTES)
+    : 0;
 
 const normalizeDayTasks = (raw) => {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
@@ -283,8 +286,28 @@ const normalizeDayTasks = (raw) => {
   return entries.length > 0 ? Object.fromEntries(entries) : null;
 };
 
+const mergeDayTasks = (currentTasks, incomingTasks) => {
+  if (!currentTasks && !incomingTasks) {
+    return null;
+  }
+  const merged = { ...(currentTasks ?? {}) };
+  for (const [taskId, task] of Object.entries(incomingTasks ?? {})) {
+    const existing = merged[taskId];
+    if (!existing || task.count > existing.count) {
+      merged[taskId] = task;
+    } else if (task.count === existing.count) {
+      merged[taskId] = {
+        count: existing.count,
+        minutes: Math.max(existing.minutes, task.minutes),
+      };
+    }
+  }
+  return Object.keys(merged).length > 0 ? merged : null;
+};
+
 // Junta um histórico importado ao atual: em cada dia vale o registro com mais focos
 // (o mesmo dia não é somado duas vezes ao restaurar um backup do próprio aparelho).
+// Em empate de focos, preserva os maiores minutos e mescla o detalhamento por tarefa.
 // Dias além de HISTORY_DAYS são descartados.
 export const mergeHistory = (current, incoming, now) => {
   const next = { ...current };
@@ -292,6 +315,13 @@ export const mergeHistory = (current, incoming, now) => {
     const existing = next[key];
     if (!existing || day.count > existing.count) {
       next[key] = day;
+    } else if (day.count === existing.count) {
+      const mergedTasks = mergeDayTasks(existing.tasks, day.tasks);
+      next[key] = {
+        count: existing.count,
+        minutes: Math.max(existing.minutes, day.minutes),
+        ...(mergedTasks ? { tasks: mergedTasks } : {}),
+      };
     }
   }
   const oldestKey = todayKey(daysBefore(now, HISTORY_DAYS - 1));

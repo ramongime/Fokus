@@ -999,6 +999,33 @@ describe("TimerProvider & useTimerContext", () => {
     });
 
     expect(result.current.todayCount).toBe(3);
+    expect(result.current.seriesCount).toBe(3);
     expect(Object.keys(result.current.history)).toEqual([today]);
+  });
+
+  it("sincroniza seriesCount com todayCount após importHistory quando já havia série hoje", async () => {
+    const now = Date.now();
+    const today = todayKey(now);
+    AsyncStorage.getItem.mockImplementation(async (key) =>
+      key === "fokus-timer"
+        ? JSON.stringify({
+            history: { [today]: { count: 1, minutes: 25 } },
+            series: { count: 1, lastEndTime: now - 60_000 },
+          })
+        : null,
+    );
+    const { result } = await renderHook(() => useTimerContext(), {
+      wrapper: AllProviders,
+    });
+    await waitFor(() => expect(result.current.seriesCount).toBe(1));
+
+    await act(() => {
+      result.current.importHistory({
+        [today]: { count: 3, minutes: 75 },
+      });
+    });
+
+    expect(result.current.todayCount).toBe(3);
+    expect(result.current.seriesCount).toBe(3);
   });
 });

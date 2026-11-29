@@ -52,7 +52,10 @@ export const parseBackup = (text) => {
   if (!raw || typeof raw !== "object" || raw.app !== BACKUP_APP) {
     return { ok: false, error: "Este texto não é um backup do Fokus." };
   }
-  if (!Number.isInteger(raw.version) || raw.version > BACKUP_VERSION) {
+  if (!Number.isInteger(raw.version) || raw.version < 1) {
+    return { ok: false, error: "Este texto não é um backup do Fokus." };
+  }
+  if (raw.version > BACKUP_VERSION) {
     return {
       ok: false,
       error: "Backup de uma versão mais nova do Fokus. Atualize o app.",

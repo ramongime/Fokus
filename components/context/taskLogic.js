@@ -1,9 +1,10 @@
 /*
  * Regras das tarefas em funções puras (sem React nem armazenamento).
  */
+import { MAX_TASK_ID_LENGTH } from "./historyLogic";
 
-// Valida a lista salva (ou importada): ids viram string, duplicados e itens
-// inválidos são descartados, a descrição tem no máximo 120 caracteres.
+// Valida a lista salva (ou importada): ids viram string (até MAX_TASK_ID_LENGTH),
+// duplicados e itens inválidos são descartados, a descrição tem no máximo 120 caracteres.
 export const normalizeStoredTasks = (rawList) => {
   const seenIds = new Set();
   const normalized = [];
@@ -16,7 +17,7 @@ export const normalizeStoredTasks = (rawList) => {
       continue;
     }
     const id = String(item.id).trim();
-    if (!id || seenIds.has(id)) {
+    if (!id || id.length > MAX_TASK_ID_LENGTH || seenIds.has(id)) {
       continue;
     }
     seenIds.add(id);

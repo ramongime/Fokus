@@ -51,6 +51,20 @@ describe("backup", () => {
     expect(parseBackup('{"app":"fokus","version":99}').ok).toBe(false);
   });
 
+  it("recusa backup com versão inválida, negativa ou ausente como backup inválido", () => {
+    for (const payload of [
+      '{"app":"fokus","version":-1,"history":{}}',
+      '{"app":"fokus","version":0,"history":{}}',
+      '{"app":"fokus","version":"1","history":{}}',
+      '{"app":"fokus","history":{}}',
+    ]) {
+      expect(parseBackup(payload)).toEqual({
+        ok: false,
+        error: "Este texto não é um backup do Fokus.",
+      });
+    }
+  });
+
   it("descarta itens inválidos e mantém o resto", () => {
     const result = parseBackup(
       JSON.stringify({

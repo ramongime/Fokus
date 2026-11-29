@@ -1,4 +1,18 @@
-import { mergeTasks } from "./taskLogic";
+import { mergeTasks, normalizeStoredTasks } from "./taskLogic";
+import { MAX_TASK_ID_LENGTH } from "./historyLogic";
+
+describe("normalizeStoredTasks", () => {
+  it("descarta ids vazios, duplicados ou maiores que MAX_TASK_ID_LENGTH", () => {
+    const validMaxId = "a".repeat(MAX_TASK_ID_LENGTH);
+    const tooLongId = "b".repeat(MAX_TASK_ID_LENGTH + 1);
+    const result = normalizeStoredTasks([
+      { id: validMaxId, description: "Válida" },
+      { id: tooLongId, description: "Id longo demais" },
+      { id: "   ", description: "Em branco" },
+    ]);
+    expect(result).toEqual([{ id: validMaxId, description: "Válida" }]);
+  });
+});
 
 describe("mergeTasks", () => {
   it("soma as novas e atualiza as de mesmo id sem perder focos", () => {

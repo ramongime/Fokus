@@ -162,11 +162,19 @@ export default function WidgetSync() {
     );
     const entryAtMidnight = activeAtMidnight[activeAtMidnight.length - 1];
     if (entryAtMidnight) {
-      timeline.push({
+      const midnightEntry = {
         date: new Date(midnight),
         props: { ...entryAtMidnight.props, focusCount: 0 },
-      });
-      timeline.sort((a, b) => a.date.getTime() - b.date.getTime());
+      };
+      const midnightIndex = timeline.findIndex(
+        (entry) => entry.date.getTime() === midnight,
+      );
+      if (midnightIndex >= 0) {
+        timeline[midnightIndex] = midnightEntry;
+      } else {
+        timeline.push(midnightEntry);
+        timeline.sort((a, b) => a.date.getTime() - b.date.getTime());
+      }
     }
 
     timeline = timeline.map((entry) => ({

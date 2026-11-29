@@ -15,11 +15,20 @@ export const pickBackupFile = async () => {
     return null;
   }
   const asset = result.assets[0];
-  if (asset.size != null && asset.size > MAX_BACKUP_LENGTH) {
-    // userMessage: texto pronto para mostrar na tela
-    throw Object.assign(new Error("Backup file too large"), {
-      userMessage: "Arquivo grande demais para um backup do Fokus.",
-    });
+  const file = new File(asset.uri);
+  try {
+    if (asset.size != null && asset.size > MAX_BACKUP_LENGTH) {
+      // userMessage: texto pronto para mostrar na tela
+      throw Object.assign(new Error("Backup file too large"), {
+        userMessage: "Arquivo grande demais para um backup do Fokus.",
+      });
+    }
+    return await file.text();
+  } finally {
+    try {
+      file.delete();
+    } catch {
+      // Limpeza best-effort do arquivo temporário copiado para cache pelo DocumentPicker
+    }
   }
-  return new File(asset.uri).text();
 };

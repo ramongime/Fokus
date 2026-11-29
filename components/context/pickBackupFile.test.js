@@ -3,17 +3,21 @@ import { File } from "expo-file-system";
 import { MAX_BACKUP_LENGTH } from "./backupLogic";
 import { pickBackupFile } from "./pickBackupFile";
 
+const mockText = jest.fn(() => Promise.resolve('{"app":"fokus"}'));
+const mockDelete = jest.fn();
+
 jest.mock("expo-document-picker", () => ({ getDocumentAsync: jest.fn() }));
 jest.mock("expo-file-system", () => ({
   File: jest.fn().mockImplementation(() => ({
-    text: jest.fn(() => Promise.resolve('{"app":"fokus"}')),
+    text: mockText,
+    delete: mockDelete,
   })),
 }));
 
 describe("pickBackupFile (nativo)", () => {
   beforeEach(() => jest.clearAllMocks());
 
-  it("lê o texto do arquivo escolhido", async () => {
+  it("lê o texto do arquivo escolhido e limpa a cópia em cache", async () => {
     getDocumentAsync.mockResolvedValueOnce({
       canceled: false,
       assets: [{ uri: "file:///cache/backup.json", size: 20 }],
@@ -24,6 +28,8 @@ describe("pickBackupFile (nativo)", () => {
       expect.objectContaining({ copyToCacheDirectory: true, multiple: false }),
     );
     expect(File).toHaveBeenCalledWith("file:///cache/backup.json");
+    expect(mockText).toHaveBeenCalledTimes(1);
+    expect(mockDelete).toHaveBeenCalledTimes(1);
   });
 
   it("devolve null quando a pessoa cancela", async () => {
@@ -32,7 +38,7 @@ describe("pickBackupFile (nativo)", () => {
     expect(File).not.toHaveBeenCalled();
   });
 
-  it("recusa arquivo grande demais sem ler", async () => {
+  it("recusa arquivo grande demais sem ler e remove o arquivo do cache", async () => {
     getDocumentAsync.mockResolvedValueOnce({
       canceled: false,
       assets: [{ uri: "file:///x.json", size: MAX_BACKUP_LENGTH + 1 }],
@@ -40,6 +46,7 @@ describe("pickBackupFile (nativo)", () => {
     await expect(pickBackupFile()).rejects.toMatchObject({
       userMessage: "Arquivo grande demais para um backup do Fokus.",
     });
-    expect(File).not.toHaveBeenCalled();
+    expect(mockText).not.toHaveBeenCalled();
+    expect(mockDelete).toHaveBeenCalledTimes(1);
   });
 });

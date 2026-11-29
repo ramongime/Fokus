@@ -20,6 +20,7 @@ import {
   addFocusSessions,
   getTodayCount,
   historyFromLegacyStats,
+  MAX_TASK_ID_LENGTH,
   mergeHistory,
   normalizeHistory,
 } from "./historyLogic";
@@ -68,6 +69,14 @@ export const TimerContext = createContext();
 export const TimerSecondsContext = createContext(null);
 
 const TIMER_STORAGE_KEY = "fokus-timer";
+
+const normalizeTaskId = (rawId) => {
+  if (rawId == null) {
+    return null;
+  }
+  const id = String(rawId).trim();
+  return id !== "" && id.length <= MAX_TASK_ID_LENGTH ? id : null;
+};
 
 export function TimerProvider({ children }) {
   const { settings, isLoaded: settingsLoaded } = useSettingsContext();
@@ -173,11 +182,7 @@ export function TimerProvider({ children }) {
             const savedSeries = normalizeSeries(saved.series);
             seriesRef.current = savedSeries;
             setSeries(savedSeries);
-            const normalizedTaskId =
-              saved.currentTaskId != null &&
-              String(saved.currentTaskId).trim() !== ""
-                ? String(saved.currentTaskId)
-                : null;
+            const normalizedTaskId = normalizeTaskId(saved.currentTaskId);
             currentTaskIdRef.current = normalizedTaskId;
             setCurrentTaskId(normalizedTaskId);
             const validSegments = normalizeSavedSegments(saved.segments);
@@ -508,11 +513,13 @@ export function TimerProvider({ children }) {
     );
     historyRef.current = merged;
     setHistory(merged);
+    // Reconcilia a série com o histórico restaurado para não desencontrar `seriesCount` e `todayCount`
+    seriesRef.current = null;
+    setSeries(null);
   }, []);
 
   const selectCurrentTaskId = useCallback((id) => {
-    const normalized =
-      id != null && String(id).trim() !== "" ? String(id) : null;
+    const normalized = normalizeTaskId(id);
     currentTaskIdRef.current = normalized;
     setCurrentTaskId(normalized);
   }, []);

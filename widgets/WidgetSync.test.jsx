@@ -65,6 +65,27 @@ describe("WidgetSync", () => {
     expect(timeline[1].date.getTime()).toBe(new Date(2026, 10, 26).getTime());
   });
 
+  it("não duplica entrada na timeline iOS quando um segmento termina exatamente à meia-noite", async () => {
+    Platform.OS = "ios";
+    const midnight = new Date(2026, 10, 26).getTime();
+    const segments = [
+      {
+        typeId: "focus",
+        startTime: midnight - 25 * 60 * 1000,
+        endTime: midnight,
+      },
+    ];
+    mockTimer({ timerRunning: true, seconds: 25 * 60, segments });
+    await render(<WidgetSync />);
+
+    const timeline = FokusWidget.updateTimeline.mock.calls.at(-1)[0];
+    const midnightEntries = timeline.filter(
+      (e) => e.date.getTime() === midnight,
+    );
+    expect(midnightEntries).toHaveLength(1);
+    expect(midnightEntries[0].props.focusCount).toBe(0);
+  });
+
   it("não atualiza o widget a cada segundo enquanto o timer roda", async () => {
     Platform.OS = "android";
     const segments = [

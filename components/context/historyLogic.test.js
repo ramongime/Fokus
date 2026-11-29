@@ -319,6 +319,36 @@ describe("mergeHistory", () => {
       {},
     );
   });
+
+  it("em empate de focos preserva os maiores minutos e mescla tarefas", () => {
+    const current = {
+      "2026-09-26": {
+        count: 2,
+        minutes: 50,
+        tasks: { 1: { count: 1, minutes: 25 } },
+      },
+    };
+    const incoming = {
+      "2026-09-26": {
+        count: 2,
+        minutes: 55,
+        tasks: {
+          1: { count: 1, minutes: 30 },
+          2: { count: 1, minutes: 25 },
+        },
+      },
+    };
+    expect(mergeHistory(current, incoming, NOW)).toEqual({
+      "2026-09-26": {
+        count: 2,
+        minutes: 55,
+        tasks: {
+          1: { count: 1, minutes: 30 },
+          2: { count: 1, minutes: 25 },
+        },
+      },
+    });
+  });
 });
 
 describe("limites do histórico", () => {
@@ -351,5 +381,14 @@ describe("limites do histórico", () => {
     );
     expect(Object.keys(history)).toEqual(["2026-09-26"]);
     expect({}.count).toBeUndefined();
+  });
+
+  it("arredonda minutos fracionários ao normalizar e formatar", () => {
+    const normalized = normalizeHistory({
+      "2026-09-26": { count: 1, minutes: 72.7 },
+    });
+    expect(normalized["2026-09-26"].minutes).toBe(73);
+    expect(formatMinutes(normalized["2026-09-26"].minutes)).toBe("1h13");
+    expect(formatMinutes(72.7)).toBe("1h13");
   });
 });
