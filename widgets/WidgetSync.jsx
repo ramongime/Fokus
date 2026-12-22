@@ -37,6 +37,9 @@ export default function WidgetSync() {
       return;
     }
 
+    // Sem ciclo em andamento o fim é 0, nunca null: no iOS a timeline vai para o
+    // UserDefaults do App Group, onde null não é valor de plist e a gravação
+    // inteira falha em silêncio (o widget ficava congelado no último ciclo)
     const makeWidgetProps = (
       segment,
       focusCount,
@@ -44,7 +47,7 @@ export default function WidgetSync() {
     ) => ({
       typeLabel: getTypeById(segment?.typeId ?? timerType.id).display,
       timerText,
-      timerEndTime: segment?.endTime ?? null,
+      timerEndTime: segment?.endTime ?? 0,
       timerRunning,
       focusCount,
       dailyGoal: settings.dailyFocusGoal,
@@ -146,7 +149,7 @@ export default function WidgetSync() {
           ),
           typeLabel: getTypeById(nextTypeId).display,
           timerRunning: false,
-          timerEndTime: null,
+          timerEndTime: 0,
         },
       });
     } else {

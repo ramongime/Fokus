@@ -86,6 +86,37 @@ describe("WidgetSync", () => {
     expect(midnightEntries[0].props.focusCount).toBe(0);
   });
 
+  // No iOS os itens vão para o UserDefaults do App Group: um null não é valor de
+  // plist e a gravação inteira falha em silêncio, deixando o widget congelado
+  it.each([
+    ["pausado", {}],
+    [
+      "rodando, com o item depois do plano",
+      {
+        timerRunning: true,
+        segments: [
+          {
+            typeId: "focus",
+            endTime: new Date(2026, 10, 25, 22, 25).getTime(),
+          },
+        ],
+      },
+    ],
+  ])("não manda null ao widget no iOS (%s)", async (_, overrides) => {
+    Platform.OS = "ios";
+    mockTimer(overrides);
+    await render(<WidgetSync />);
+
+    const sent = [
+      FokusWidget.updateSnapshot.mock.calls.at(-1)[0],
+      ...FokusWidget.updateTimeline.mock.calls.at(-1)[0].map((e) => e.props),
+    ];
+    for (const props of sent) {
+      expect(Object.values(props)).not.toContain(null);
+      expect(Object.values(props)).not.toContain(undefined);
+    }
+  });
+
   it("não atualiza o widget a cada segundo enquanto o timer roda", async () => {
     Platform.OS = "android";
     const segments = [

@@ -1,10 +1,11 @@
 import { Text, VStack } from "@expo/ui/swift-ui";
 import {
-  background,
-  cornerRadius,
+  containerBackground,
   font,
   foregroundColor,
-  padding,
+  lineLimit,
+  minimumScaleFactor,
+  multilineTextAlignment,
 } from "@expo/ui/swift-ui/modifiers";
 import { createWidget } from "expo-widgets";
 
@@ -20,21 +21,24 @@ const FokusWidget = (props) => {
   const focusCount =
     props.focusDay && props.focusDay !== today ? 0 : props.focusCount;
 
-  const hasLiveTimer = props.timerRunning && props.timerEndTime != null;
+  // Contagem ao vivo só com o fim no futuro: desenhado depois dele (o iOS pode
+  // redesenhar mais tarde), o intervalo agora > fim fica inválido e o SwiftUI
+  // não mostra nada; aí vale o texto fixo do item
+  const hasLiveTimer = props.timerRunning && props.timerEndTime > now.getTime();
 
+  // Uma linha por texto, encolhendo se faltar espaço, em vez de cortar com "…"
+  const fit = [lineLimit(1), minimumScaleFactor(0.6)];
+
+  // O fundo vai no container do widget: com background + cornerRadius na VStack,
+  // o iOS desenhava o quadro escuro menor, dentro do fundo branco do sistema,
+  // e os textos saíam cortados ("Hoje: 4/4 foc…"). As margens são do sistema.
   return (
-    <VStack
-      spacing={7}
-      modifiers={[
-        background("#021123"),
-        cornerRadius(20),
-        padding({ all: 16 }),
-      ]}
-    >
+    <VStack spacing={5} modifiers={[containerBackground("#021123", "widget")]}>
       <Text
         modifiers={[
           font({ size: 11, weight: "bold" }),
           foregroundColor("#00F4BF"),
+          ...fit,
         ]}
       >
         FOKUS
@@ -43,6 +47,7 @@ const FokusWidget = (props) => {
         modifiers={[
           font({ size: 14, weight: "semibold" }),
           foregroundColor("#FFFFFF"),
+          ...fit,
         ]}
       >
         {props.typeLabel}
@@ -54,7 +59,9 @@ const FokusWidget = (props) => {
             upper: new Date(props.timerEndTime),
           }}
           countsDown
+          // A contagem ocupa a largura toda: sem isto os dígitos ficam à esquerda
           modifiers={[
+            multilineTextAlignment("center"),
             font({ size: 30, weight: "bold" }),
             foregroundColor("#FFFFFF"),
           ]}
@@ -69,10 +76,14 @@ const FokusWidget = (props) => {
           {props.timerText}
         </Text>
       )}
-      <Text modifiers={[font({ size: 12 }), foregroundColor("#98A0A8")]}>
+      <Text
+        modifiers={[font({ size: 12 }), foregroundColor("#98A0A8"), ...fit]}
+      >
         {props.timerRunning ? "Em andamento" : "Pausado"}
       </Text>
-      <Text modifiers={[font({ size: 12 }), foregroundColor("#00F4BF")]}>
+      <Text
+        modifiers={[font({ size: 12 }), foregroundColor("#00F4BF"), ...fit]}
+      >
         Hoje: {focusCount}/{props.dailyGoal} focos
       </Text>
     </VStack>
