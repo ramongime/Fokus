@@ -59,6 +59,11 @@ export const getNextDayStart = (now) => {
   return date.getTime();
 };
 
+const ownEntry = (object, key) =>
+  object && Object.prototype.hasOwnProperty.call(object, key)
+    ? object[key]
+    : undefined;
+
 // Soma focos concluídos ao histórico. Cada sessão: { endTime, minutes, taskId? }.
 // O dia é o do fim do foco, então um foco que termina 00:10 conta no dia novo.
 export const addFocusSessions = (history, sessions, now) => {
@@ -80,11 +85,13 @@ export const addFocusSessions = (history, sessions, now) => {
     };
     if (taskId != null && String(taskId).trim() !== "") {
       const id = String(taskId);
-      const task = day.tasks?.[id] ?? { count: 0, minutes: 0 };
-      nextDay.tasks = {
-        ...day.tasks,
-        [id]: { count: task.count + 1, minutes: task.minutes + safeMinutes },
-      };
+      // Só propriedade própria: um id como "constructor" não pode ler Object.prototype
+      const task = ownEntry(day.tasks, id) ?? { count: 0, minutes: 0 };
+      // fromEntries grava "__proto__" como chave comum; a chave computada transpilada não
+      nextDay.tasks = Object.fromEntries([
+        ...Object.entries(day.tasks ?? {}),
+        [id, { count: task.count + 1, minutes: task.minutes + safeMinutes }],
+      ]);
     }
     next[key] = nextDay;
   }
@@ -290,19 +297,20 @@ const mergeDayTasks = (currentTasks, incomingTasks) => {
   if (!currentTasks && !incomingTasks) {
     return null;
   }
-  const merged = { ...(currentTasks ?? {}) };
+  // Map + fromEntries: atribuir merged["__proto__"] trocaria o protótipo em vez de gravar
+  const merged = new Map(Object.entries(currentTasks ?? {}));
   for (const [taskId, task] of Object.entries(incomingTasks ?? {})) {
-    const existing = merged[taskId];
+    const existing = merged.get(taskId);
     if (!existing || task.count > existing.count) {
-      merged[taskId] = task;
+      merged.set(taskId, task);
     } else if (task.count === existing.count) {
-      merged[taskId] = {
+      merged.set(taskId, {
         count: existing.count,
         minutes: Math.max(existing.minutes, task.minutes),
-      };
+      });
     }
   }
-  return Object.keys(merged).length > 0 ? merged : null;
+  return merged.size > 0 ? Object.fromEntries(merged) : null;
 };
 
 // Junta um histórico importado ao atual: em cada dia vale o registro com mais focos

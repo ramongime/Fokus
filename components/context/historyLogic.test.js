@@ -300,6 +300,44 @@ describe("focos por tarefa", () => {
   });
 });
 
+// Ids vindos de um backup editado podem coincidir com nomes de Object.prototype
+describe("ids de tarefa com nome de propriedade herdada", () => {
+  it.each(["constructor", "toString", "__proto__"])(
+    "conta o foco da tarefa %s sem ler o protótipo",
+    (id) => {
+      const history = addFocusSessions(
+        {},
+        [
+          { endTime: at(26, 9), minutes: 25, taskId: "7" },
+          { endTime: at(26, 10), minutes: 25, taskId: id },
+        ],
+        NOW,
+      );
+      const tasks = history[todayKey(NOW)].tasks;
+      expect(Object.hasOwn(tasks, id)).toBe(true);
+      expect(tasks[id]).toEqual({ count: 1, minutes: 25 });
+    },
+  );
+
+  it("mescla o detalhamento por tarefa sem perder o id __proto__", () => {
+    const incoming = normalizeHistory(
+      JSON.parse(
+        '{"2026-09-26":{"count":2,"minutes":50,"tasks":{"__proto__":{"count":2,"minutes":50}}}}',
+      ),
+    );
+    const current = {
+      "2026-09-26": {
+        count: 2,
+        minutes: 40,
+        tasks: { 1: { count: 2, minutes: 40 } },
+      },
+    };
+    const tasks = mergeHistory(current, incoming, NOW)["2026-09-26"].tasks;
+    expect(Object.getPrototypeOf(tasks)).toBe(Object.prototype);
+    expect(Object.keys(tasks).sort()).toEqual(["1", "__proto__"]);
+  });
+});
+
 describe("mergeHistory", () => {
   it("fica com o registro de mais focos em cada dia, sem somar duas vezes", () => {
     const current = { "2026-09-26": { count: 3, minutes: 75 } };

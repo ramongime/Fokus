@@ -17,7 +17,9 @@ export const pickBackupFile = async () => {
   const asset = result.assets[0];
   const file = new File(asset.uri);
   try {
-    if (asset.size != null && asset.size > MAX_BACKUP_LENGTH) {
+    // Nem todo provedor informa o tamanho no seletor; aí vale o do arquivo copiado
+    const size = asset.size ?? file.size;
+    if (size != null && size > MAX_BACKUP_LENGTH) {
       // userMessage: texto pronto para mostrar na tela
       throw Object.assign(new Error("Backup file too large"), {
         userMessage: "Arquivo grande demais para um backup do Fokus.",
