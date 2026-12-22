@@ -13,7 +13,14 @@ import { IconPause, IconPlay } from "../Icons";
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
-export const FokusButton = ({ onPress, title, icon, outline, running }) => {
+export const FokusButton = ({
+  onPress,
+  title,
+  icon,
+  outline,
+  running,
+  startLabel = "Começar",
+}) => {
   const [scaleAnim] = useState(() => new Animated.Value(1));
   const [progress] = useState(() => new Animated.Value(running ? 1 : 0));
   const useNativeDriver = Platform.OS !== "web";
@@ -95,11 +102,11 @@ export const FokusButton = ({ onPress, title, icon, outline, running }) => {
       onPressIn={handlePressIn}
       onPressOut={handlePressOut}
       accessibilityRole="button"
-      accessibilityLabel={title ?? (running ? "Pausar" : "Começar")}
+      accessibilityLabel={title ?? (running ? "Pausar" : startLabel)}
     >
       {isToggleMode ? (
         <View style={styles.container}>
-          {/* Camada Começar */}
+          {/* Camada Começar (ou Continuar) */}
           <Animated.View
             pointerEvents={running ? "none" : "auto"}
             style={[
@@ -115,7 +122,7 @@ export const FokusButton = ({ onPress, title, icon, outline, running }) => {
             ]}
           >
             <IconPlay />
-            <Text style={styles.buttonText}>Começar</Text>
+            <Text style={styles.buttonText}>{startLabel}</Text>
           </Animated.View>
 
           {/* Camada Pausar */}

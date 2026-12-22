@@ -55,6 +55,20 @@ describe("Pomodoro screen", () => {
     expect(queryByText("Pausa curta")).toBeNull();
   });
 
+  it.each([
+    [{ timerPaused: false }, "Começar"],
+    [{ timerPaused: true }, "Continuar"],
+    [{ timerRunning: true }, "Pausar"],
+  ])("rotula o botão principal (%o → %s)", async (overrides, label) => {
+    mockTimer(overrides);
+    const { getAllByRole } = await render(<Pomodoro />);
+
+    const labels = getAllByRole("button").map(
+      (b) => b.props.accessibilityLabel,
+    );
+    expect(labels).toContain(label);
+  });
+
   it("fills the ring with the elapsed share of the phase", async () => {
     mockTimer({ seconds: 375 });
     const { getByRole } = await render(<Pomodoro />);

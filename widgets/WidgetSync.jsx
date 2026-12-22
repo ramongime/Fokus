@@ -22,6 +22,7 @@ export default function WidgetSync() {
     timerType,
     seconds,
     timerRunning,
+    timerPaused,
     todayCount,
     seriesCount,
     segments,
@@ -49,6 +50,7 @@ export default function WidgetSync() {
       timerText,
       timerEndTime: segment?.endTime ?? 0,
       timerRunning,
+      timerPaused,
       focusCount,
       dailyGoal: settings.dailyFocusGoal,
     });
@@ -149,6 +151,7 @@ export default function WidgetSync() {
           ),
           typeLabel: getTypeById(nextTypeId).display,
           timerRunning: false,
+          timerPaused: false,
           timerEndTime: 0,
         },
       });
@@ -202,6 +205,7 @@ export default function WidgetSync() {
     displaySeconds,
     minutesRemaining,
     timerRunning,
+    timerPaused,
     todayCount,
     seriesCount,
     segments,

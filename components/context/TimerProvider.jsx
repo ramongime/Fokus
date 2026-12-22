@@ -121,6 +121,8 @@ export function TimerProvider({ children }) {
 
   // Valores derivados: calculados a cada render, não guardados
   const timerRunning = segments != null;
+  // Parado no meio de um ciclo (o play continua de onde parou)
+  const timerPaused = !timerRunning && pausedSeconds != null;
   const timerType = getTypeById(typeId);
   const seconds = timerRunning
     ? liveSeconds
@@ -528,6 +530,7 @@ export function TimerProvider({ children }) {
     () => ({
       timerType,
       timerRunning,
+      timerPaused,
       todayCount,
       seriesCount,
       segments,
@@ -542,6 +545,7 @@ export function TimerProvider({ children }) {
     [
       timerType,
       timerRunning,
+      timerPaused,
       todayCount,
       seriesCount,
       segments,

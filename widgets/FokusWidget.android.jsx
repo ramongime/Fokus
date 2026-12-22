@@ -39,7 +39,11 @@ const FokusWidget = (props) => {
         {props.timerText}
       </Text>
       <Text color="#98A0A8" style={{ fontSize: 12 }}>
-        {props.timerRunning ? "Em andamento" : "Pausado"}
+        {props.timerRunning
+          ? "Em andamento"
+          : props.timerPaused
+            ? "Pausado"
+            : "Pronto"}
       </Text>
       <Text color="#00F4BF" style={{ fontSize: 12 }}>
         Hoje: {focusCount}/{props.dailyGoal} focos
@@ -53,6 +57,7 @@ export default createWidget("FokusWidget", FokusWidget, {
   timerText: "25:00",
   timerEndTime: 0,
   timerRunning: false,
+  timerPaused: false,
   focusCount: 0,
   focusDay: "",
   dailyGoal: 4,

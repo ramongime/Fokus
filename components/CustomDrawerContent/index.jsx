@@ -29,6 +29,7 @@ export const CustomDrawerContent = ({
   todayCount = 0,
   dailyGoal = 4,
   timerRunning = false,
+  timerPaused = false,
   ...rest
 }) => {
   const currentRouteName = state?.routes?.[state.index]?.name;
@@ -62,7 +63,11 @@ export const CustomDrawerContent = ({
               ]}
             />
             <Text style={styles.statusText}>
-              {timerRunning ? "Ciclo em andamento" : "Pronto para focar"}
+              {timerRunning
+                ? "Ciclo em andamento"
+                : timerPaused
+                  ? "Pausado"
+                  : "Pronto para focar"}
             </Text>
           </View>
         </View>

@@ -12,7 +12,7 @@ import { colors } from "../constants/theme";
 import WidgetSync from "../widgets/WidgetSync";
 
 function DrawerNavigator() {
-  const { todayCount, timerRunning } = useTimerSummaryContext();
+  const { todayCount, timerRunning, timerPaused } = useTimerSummaryContext();
   const { settings } = useSettingsContext();
 
   return (
@@ -23,6 +23,7 @@ function DrawerNavigator() {
           todayCount={todayCount}
           dailyGoal={settings?.dailyFocusGoal}
           timerRunning={timerRunning}
+          timerPaused={timerPaused}
         />
       )}
       screenOptions={{

@@ -84,6 +84,22 @@ describe("CustomDrawerContent", () => {
     expect(getByText("Pronto para focar")).toBeTruthy();
   });
 
+  it("mostra Pausado quando o timer parou no meio do ciclo", async () => {
+    const { getByText } = await render(
+      <CustomDrawerContent
+        state={mockState}
+        navigation={mockNavigation}
+        descriptors={mockDescriptors}
+        todayCount={0}
+        dailyGoal={4}
+        timerRunning={false}
+        timerPaused
+      />,
+    );
+
+    expect(getByText("Pausado")).toBeTruthy();
+  });
+
   it("shows active status when timer is running", async () => {
     const { getByText } = await render(
       <CustomDrawerContent

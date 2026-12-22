@@ -23,6 +23,7 @@ export default function Pomodoro() {
     timerType,
     seconds,
     timerRunning,
+    timerPaused,
     todayCount,
     seriesCount,
     currentTask,
@@ -88,7 +89,10 @@ export default function Pomodoro() {
         <View style={styles.controls}>
           <FokusButton
             running={timerRunning}
-            title={timerRunning ? "Pausar" : "Começar"}
+            startLabel={timerPaused ? "Continuar" : "Começar"}
+            title={
+              timerRunning ? "Pausar" : timerPaused ? "Continuar" : "Começar"
+            }
             icon={timerRunning ? <IconPause /> : <IconPlay />}
             onPress={toggleTimer}
           />

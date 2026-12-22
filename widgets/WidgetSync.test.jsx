@@ -26,6 +26,7 @@ const mockTimer = (overrides) =>
     timerType: focus,
     seconds: 1500,
     timerRunning: false,
+    timerPaused: false,
     todayCount: 5,
     seriesCount: 5,
     segments: null,
@@ -115,6 +116,16 @@ describe("WidgetSync", () => {
       expect(Object.values(props)).not.toContain(null);
       expect(Object.values(props)).not.toContain(undefined);
     }
+  });
+
+  it("avisa o widget quando o timer está pausado", async () => {
+    Platform.OS = "android";
+    mockTimer({ timerPaused: true, seconds: 600 });
+    await render(<WidgetSync />);
+
+    expect(FokusWidget.updateSnapshot).toHaveBeenCalledWith(
+      expect.objectContaining({ timerPaused: true, timerText: "10:00" }),
+    );
   });
 
   it("não atualiza o widget a cada segundo enquanto o timer roda", async () => {

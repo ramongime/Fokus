@@ -77,6 +77,8 @@ describe("Settings screen · Seus dados", () => {
     await fireEvent.changeText(getByLabelText("Texto do backup"), backup);
     await fireEvent.press(getByText("Continuar"));
     expect(getByText(/Encontrado: 1 tarefa e 2 focos em 1 dia/)).toBeTruthy();
+    // O histórico é mesclado pelo maior valor do dia, não somado
+    expect(getByText(/mesclados aos atuais/)).toBeTruthy();
     await fireEvent.press(getByText("Restaurar"));
 
     expect(replaceSettings).toHaveBeenCalledWith(

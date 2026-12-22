@@ -37,6 +37,15 @@ describe("FokusButton", () => {
     expect(getByText("Pausar")).toBeTruthy();
   });
 
+  it("mostra Continuar no lugar de Começar quando pedido", async () => {
+    const { getByText, queryByText } = await render(
+      <FokusButton running={false} startLabel="Continuar" onPress={() => {}} />,
+    );
+
+    expect(getByText("Continuar")).toBeTruthy();
+    expect(queryByText("Começar")).toBeNull();
+  });
+
   it("renders custom icon in non-toggle mode", async () => {
     const { getByText } = await render(
       <FokusButton

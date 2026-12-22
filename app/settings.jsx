@@ -241,7 +241,7 @@ export default function Settings() {
         title="Restaurar backup?"
         message={
           pendingBackup
-            ? `Encontrado: ${describeBackup(pendingBackup)}. As configurações serão substituídas; tarefas e histórico são somados aos atuais.`
+            ? `Encontrado: ${describeBackup(pendingBackup)}. As configurações serão substituídas; tarefas e histórico são mesclados aos atuais, sem contar o mesmo dia duas vezes.`
             : ""
         }
         confirmLabel="Restaurar"

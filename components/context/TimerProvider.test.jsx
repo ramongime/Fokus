@@ -99,6 +99,7 @@ describe("TimerProvider & useTimerContext", () => {
         DEFAULT_SETTINGS.durations.focus * 60,
       );
       expect(result.current.timerRunning).toBe(false);
+      expect(result.current.timerPaused).toBe(false);
       expect(result.current.todayCount).toBe(0);
       expect(result.current.currentTask).toBeNull();
     });
@@ -550,6 +551,7 @@ describe("TimerProvider & useTimerContext", () => {
     });
 
     expect(result.current.timerRunning).toBe(false);
+    expect(result.current.timerPaused).toBe(true);
     expect(cancelCycleAlarms).toHaveBeenCalled();
     expect(cancelTimerNotifications).toHaveBeenCalled();
     expect(result.current.seconds).toBeGreaterThan(0);
