@@ -62,7 +62,12 @@ export default function Pomodoro() {
       style={[styles.container, { backgroundColor: background }]}
       edges={["bottom", "left", "right"]}
     >
-      <ScrollView contentContainerStyle={styles.inner}>
+      {/* O Modal do TaskPicker herda o responder deste ScrollView: sem "handled",
+          o primeiro toque com o teclado aberto só fecha o teclado */}
+      <ScrollView
+        contentContainerStyle={styles.inner}
+        keyboardShouldPersistTaps="handled"
+      >
         <Text style={[styles.phase, { color: accent }]}>{phaseLabel}</Text>
         <View style={styles.pickerWrapper}>
           <TaskPicker

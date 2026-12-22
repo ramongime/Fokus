@@ -1,6 +1,8 @@
 import { useState } from "react";
 import {
+  KeyboardAvoidingView,
   Modal,
+  Platform,
   Pressable,
   StyleSheet,
   Text,
@@ -31,7 +33,11 @@ export const RestoreModal = ({
       animationType="fade"
       onRequestClose={close}
     >
-      <View style={styles.backdrop}>
+      {/* Sem isto o teclado do iPhone cobre os botões Cancelar e Continuar */}
+      <KeyboardAvoidingView
+        behavior={Platform.OS === "ios" ? "padding" : "height"}
+        style={styles.backdrop}
+      >
         <Pressable
           style={StyleSheet.absoluteFill}
           onPress={close}
@@ -91,7 +97,7 @@ export const RestoreModal = ({
             </Pressable>
           </View>
         </View>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 };

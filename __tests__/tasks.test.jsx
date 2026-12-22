@@ -57,4 +57,29 @@ describe("Tasks screen", () => {
     await fireEvent.press(getByText("Excluir"));
     expect(deleteTask).toHaveBeenCalledWith("1");
   });
+
+  // Digitando rápido, o Return chega antes do último onChangeText virar estado:
+  // a tarefa tem de sair com o texto que está no campo, não com o rascunho atrasado
+  it("cria a tarefa com o texto do campo no Return", async () => {
+    const { addTask } = mockTasks();
+    const { getByLabelText } = await render(<Tasks />);
+    const input = getByLabelText("Nova tarefa");
+
+    await fireEvent.changeText(input, "Ler arti");
+    await fireEvent(input, "submitEditing", {
+      nativeEvent: { text: "Ler artigo" },
+    });
+
+    expect(addTask).toHaveBeenCalledWith("Ler artigo");
+  });
+
+  it("cria pelo botão + com o rascunho digitado", async () => {
+    const { addTask } = mockTasks();
+    const { getByLabelText } = await render(<Tasks />);
+
+    await fireEvent.changeText(getByLabelText("Nova tarefa"), "  Revisar  ");
+    await fireEvent.press(getByLabelText("Adicionar tarefa"));
+
+    expect(addTask).toHaveBeenCalledWith("Revisar");
+  });
 });

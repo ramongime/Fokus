@@ -47,9 +47,11 @@ export default function Tasks() {
     setTaskToDeleteId(null);
   };
 
-  // Cria direto da lista: digita e confirma, sem abrir outra tela
-  const create = () => {
-    const description = draft.trim();
+  // Cria direto da lista: digita e confirma, sem abrir outra tela.
+  // No Return vale o texto do evento: digitando rápido, o último onChangeText
+  // ainda não virou estado e o rascunho chega cortado ("Ler arti")
+  const create = (text = draft) => {
+    const description = text.trim();
     if (!description) return;
     addTask(description);
     setDraft("");
@@ -82,7 +84,7 @@ export default function Tasks() {
                   maxLength={120}
                   value={draft}
                   onChangeText={setDraft}
-                  onSubmitEditing={create}
+                  onSubmitEditing={(e) => create(e.nativeEvent.text)}
                   submitBehavior="submit"
                   returnKeyType="done"
                   placeholder="+  Nova tarefa"
@@ -91,7 +93,7 @@ export default function Tasks() {
                 {draft.trim().length > 0 && (
                   <Pressable
                     style={styles.addButton}
-                    onPress={create}
+                    onPress={() => create()}
                     hitSlop={8}
                     accessibilityRole="button"
                     accessibilityLabel="Adicionar tarefa"

@@ -32,8 +32,9 @@ export const TaskPicker = ({ tasks, currentTask, onSelect, onCreate }) => {
     close();
   };
 
-  const create = () => {
-    const description = draft.trim();
+  // No Return vale o texto do evento: o último onChangeText pode não ter virado estado
+  const create = (text = draft) => {
+    const description = text.trim();
     if (!description) return;
     onCreate(description);
     close();
@@ -92,7 +93,7 @@ export const TaskPicker = ({ tasks, currentTask, onSelect, onCreate }) => {
                   maxLength={120}
                   value={draft}
                   onChangeText={setDraft}
-                  onSubmitEditing={create}
+                  onSubmitEditing={(e) => create(e.nativeEvent.text)}
                   placeholder="Nova tarefa..."
                   placeholderTextColor={colors.muted}
                   returnKeyType="done"
@@ -103,7 +104,7 @@ export const TaskPicker = ({ tasks, currentTask, onSelect, onCreate }) => {
                     styles.createButton,
                     !draft.trim() && styles.disabled,
                   ]}
-                  onPress={create}
+                  onPress={() => create()}
                   disabled={!draft.trim()}
                   accessibilityRole="button"
                   accessibilityLabel="Criar tarefa e focar nela"

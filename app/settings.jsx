@@ -105,7 +105,12 @@ export default function Settings() {
   };
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.inner}>
+    // "handled": o RestoreModal (com campo de texto) herda o responder deste ScrollView
+    <ScrollView
+      style={styles.container}
+      contentContainerStyle={styles.inner}
+      keyboardShouldPersistTaps="handled"
+    >
       <Text style={styles.title}>Configurações</Text>
 
       <View style={styles.card}>
