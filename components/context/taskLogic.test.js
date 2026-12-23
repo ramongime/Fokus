@@ -1,4 +1,8 @@
-import { mergeTasks, normalizeStoredTasks } from "./taskLogic";
+import {
+  MAX_TASK_POMODOROS,
+  mergeTasks,
+  normalizeStoredTasks,
+} from "./taskLogic";
 import { MAX_TASK_ID_LENGTH } from "./historyLogic";
 
 describe("normalizeStoredTasks", () => {
@@ -11,6 +15,16 @@ describe("normalizeStoredTasks", () => {
       { id: "   ", description: "Em branco" },
     ]);
     expect(result).toEqual([{ id: validMaxId, description: "Válida" }]);
+  });
+});
+
+describe("normalizeStoredTasks com contador absurdo", () => {
+  // Um backup editado podia trazer 1e308 focos, e a lista mostrava "1e+308 focos"
+  it("limita o total de focos da tarefa", () => {
+    const [task] = normalizeStoredTasks([
+      { id: "1", description: "a", pomodoros: 1e308 },
+    ]);
+    expect(task.pomodoros).toBe(MAX_TASK_POMODOROS);
   });
 });
 

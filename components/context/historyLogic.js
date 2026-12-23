@@ -199,13 +199,28 @@ export const formatMinutes = (minutes) => {
 
 const DAY_KEY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
+// O formato não basta: "2026-13-45" passa no padrão, mas não é um dia. Um dia
+// inexistente vindo de backup nunca sairia do histórico (a retenção só corta o passado)
+const isDayKey = (key) => {
+  if (!DAY_KEY_PATTERN.test(key)) {
+    return false;
+  }
+  const [year, month, day] = key.split("-").map(Number);
+  const date = new Date(year, month - 1, day);
+  return (
+    date.getFullYear() === year &&
+    date.getMonth() === month - 1 &&
+    date.getDate() === day
+  );
+};
+
 // Converte o contador diário da versão anterior ({ date, count }) em histórico
 export const historyFromLegacyStats = (stats, focusMinutes) => {
   if (
     !stats ||
     typeof stats !== "object" ||
     typeof stats.date !== "string" ||
-    !DAY_KEY_PATTERN.test(stats.date) ||
+    !isDayKey(stats.date) ||
     typeof stats.count !== "number" ||
     !Number.isFinite(stats.count) ||
     stats.count <= 0
@@ -241,7 +256,7 @@ export const normalizeHistory = (raw) => {
     Object.entries(raw)
       .filter(
         ([key, entry]) =>
-          DAY_KEY_PATTERN.test(key) &&
+          isDayKey(key) &&
           entry &&
           typeof entry === "object" &&
           typeof entry.count === "number" &&

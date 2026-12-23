@@ -213,6 +213,23 @@ describe("normalizeHistory", () => {
       "2026-09-25": { count: 1, minutes: 0 },
     });
   });
+
+  // O formato passava, mas o dia não existe: ficava para sempre no histórico e
+  // contava na confirmação do backup ("em 3 dias")
+  it("descarta datas que não existem no calendário", () => {
+    expect(
+      Object.keys(
+        normalizeHistory({
+          "2026-02-28": { count: 1 },
+          "2028-02-29": { count: 1 },
+          "2026-02-29": { count: 1 },
+          "2026-13-01": { count: 1 },
+          "2026-12-45": { count: 1 },
+          "2026-00-10": { count: 1 },
+        }),
+      ),
+    ).toEqual(["2026-02-28", "2028-02-29"]);
+  });
 });
 
 describe("getNextDayStart", () => {

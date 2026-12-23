@@ -5,6 +5,10 @@ import { MAX_TASK_ID_LENGTH } from "./historyLogic";
 
 // Valida a lista salva (ou importada): ids viram string (até MAX_TASK_ID_LENGTH),
 // duplicados e itens inválidos são descartados, a descrição tem no máximo 120 caracteres.
+// Teto do total de focos de uma tarefa: muito acima do uso real, e evita que um
+// backup editado mostre "1e+308 focos" na lista
+export const MAX_TASK_POMODOROS = 1_000_000;
+
 export const normalizeStoredTasks = (rawList) => {
   const seenIds = new Set();
   const normalized = [];
@@ -37,7 +41,7 @@ export const normalizeStoredTasks = (rawList) => {
         typeof item.pomodoros === "number" &&
         Number.isFinite(item.pomodoros) &&
         item.pomodoros >= 0
-          ? Math.floor(item.pomodoros)
+          ? Math.min(Math.floor(item.pomodoros), MAX_TASK_POMODOROS)
           : 0;
     }
     normalized.push(task);
