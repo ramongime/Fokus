@@ -82,8 +82,24 @@ export const normalizeSeries = (raw) =>
 
 // Monta a sequência de ciclos a partir de agora. Sem emendar ciclos, é só o atual.
 // Ex.: foco com 0 focos no dia -> foco, curta, foco, curta, foco, curta, foco, longa
-export const buildPlan = ({ typeId, seconds, now, focusCount, settings }) => {
-  const segments = [{ typeId, startTime: now, endTime: now + seconds * 1000 }];
+// `elapsedMs` é o que o ciclo atual já rodou antes de ser pausado: vai só no primeiro
+// segmento, para o histórico creditar o foco inteiro e não só o trecho final.
+export const buildPlan = ({
+  typeId,
+  seconds,
+  now,
+  focusCount,
+  settings,
+  elapsedMs = 0,
+}) => {
+  const segments = [
+    {
+      typeId,
+      startTime: now,
+      endTime: now + seconds * 1000,
+      ...(elapsedMs > 0 ? { elapsedMs } : {}),
+    },
+  ];
   if (!settings.autoStartCycles) {
     return segments;
   }
@@ -108,11 +124,24 @@ export const buildPlan = ({ typeId, seconds, now, focusCount, settings }) => {
 export const countFinishedSegments = (segments, now) =>
   segments.filter((s) => s.endTime <= now).length;
 
-// Minutos focados num ciclo que terminou. Planos salvos pela versão anterior não têm
-// `startTime`; nesse caso vale a duração configurada.
+// Tempo já rodado de um ciclo: vira o `elapsedMs` do próximo play. Qualquer valor salvo
+// que não seja um tempo possível dentro de um dia vira 0.
+const MAX_ELAPSED_MS = 24 * 60 * 60 * 1000;
+export const normalizeElapsedMs = (raw) =>
+  typeof raw === "number" && raw > 0 && raw <= MAX_ELAPSED_MS ? raw : 0;
+
+// Quanto o ciclo já rodou em `now`, contando os trechos antes de outras pausas
+export const getElapsedMs = (segment, now) =>
+  segment.startTime != null
+    ? normalizeElapsedMs(segment.elapsedMs) +
+      Math.max(0, now - segment.startTime)
+    : 0;
+
+// Minutos focados num ciclo que terminou, somando os trechos antes das pausas. Planos
+// salvos pela versão anterior não têm `startTime`; nesse caso vale a duração configurada.
 export const getSegmentMinutes = (segment, settings) =>
   segment.startTime != null
-    ? Math.round((segment.endTime - segment.startTime) / 60000)
+    ? Math.round(getElapsedMs(segment, segment.endTime) / 60000)
     : settings.durations[segment.typeId];
 
 // Texto da notificação do fim do ciclo `index`: diz qual ciclo começou (se houver

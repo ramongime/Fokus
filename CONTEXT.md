@@ -180,7 +180,7 @@ Persistence is managed via `@react-native-async-storage/async-storage` using ded
 |---|---|---|
 | `"fokus-settings"` | `{ autoStartCycles, vibrate, distinctSounds, dailyFocusGoal, hasSeenWelcome, longBreakInterval, durations: { focus, short, long } }` | Settings are normalized on load; durations and daily goal are clamped to `SETTINGS_LIMITS`. |
 | `"fokus-tasks"` | Array of Task objects: `[{ id: string, description: string, pomodoros: number, completed: boolean }]` | IDs are strictly strings. Auto-migrates legacy numeric IDs. |
-| `"fokus-timer"` | `{ segments, processed, pausedSeconds, history: { [date: string]: { count, minutes, tasks?: { [taskId]: { count, minutes } } } }, series: { count, lastEndTime } \| null, currentTaskId }` | Retains active segment queue, 365-day focus analytics and the long-break series. |
+| `"fokus-timer"` | `{ segments, processed, pausedSeconds, pausedElapsedMs, history: { [date: string]: { count, minutes, tasks?: { [taskId]: { count, minutes } } } }, series: { count, lastEndTime } \| null, currentTaskId }` | Retains active segment queue, 365-day focus analytics and the long-break series. |
 
 ### 5.2 The `isLoaded` Mount Guard Pattern
 AsyncStorage read operations are asynchronous. If a React component initializes state with default values and writes state back to storage upon mutation, a race condition occurs on mount: default state can overwrite existing persisted storage before the initial read resolves.

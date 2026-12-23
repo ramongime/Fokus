@@ -681,6 +681,71 @@ describe("TimerProvider & useTimerContext", () => {
     },
   );
 
+  it("credita o foco inteiro no histórico quando ele foi pausado no meio", async () => {
+    AsyncStorage.getItem.mockImplementation(async (key) =>
+      key === "fokus-settings"
+        ? JSON.stringify({ ...DEFAULT_SETTINGS, autoStartCycles: false })
+        : null,
+    );
+    const { result } = await renderHook(() => useTimerContext(), {
+      wrapper: AllProviders,
+    });
+    await waitFor(() => expect(result.current.seconds).toBe(25 * 60));
+
+    jest.useFakeTimers();
+    try {
+      const start = new Date(2026, 10, 25, 10, 0).getTime();
+      const at = async (minutes, action) => {
+        jest.setSystemTime(start + minutes * 60 * 1000);
+        await act(async () => action?.());
+      };
+      await at(0, () => result.current.toggleTimer());
+      await at(15, () => result.current.toggleTimer());
+      expect(result.current.seconds).toBe(10 * 60);
+      // Continua depois de uma hora parado, pausa de novo e termina
+      await at(75, () => result.current.toggleTimer());
+      await at(80, () => result.current.toggleTimer());
+      expect(result.current.seconds).toBe(5 * 60);
+      await at(100, () => result.current.toggleTimer());
+      await at(105, () => jest.advanceTimersByTime(300));
+
+      expect(result.current.timerRunning).toBe(false);
+      expect(result.current.history["2026-11-25"]).toMatchObject({
+        count: 1,
+        minutes: 25,
+      });
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it("lembra o tempo já rodado depois de fechar o app pausado", async () => {
+    AsyncStorage.getItem.mockImplementation(async (key) => {
+      if (key === "fokus-timer") {
+        return JSON.stringify({
+          typeId: "focus",
+          pausedSeconds: 600,
+          pausedElapsedMs: 15 * 60 * 1000,
+        });
+      }
+      return null;
+    });
+    const { result } = await renderHook(() => useTimerContext(), {
+      wrapper: AllProviders,
+    });
+    await waitFor(() => expect(result.current.seconds).toBe(600));
+
+    await act(async () => result.current.toggleTimer());
+    expect(result.current.segments[0].elapsedMs).toBe(15 * 60 * 1000);
+
+    // Pular o ciclo descarta o tempo do anterior
+    await act(async () =>
+      result.current.toggleTimerType(result.current.timerType),
+    );
+    await act(async () => result.current.toggleTimer());
+    expect(result.current.segments[0].elapsedMs).toBeUndefined();
+  });
+
   it("reconciles completed cycle if paused right after endTime before the next tick", async () => {
     AsyncStorage.getItem.mockImplementation(async (key) => {
       if (key === "fokus-timer") {

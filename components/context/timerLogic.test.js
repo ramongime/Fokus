@@ -6,12 +6,14 @@ import {
   countFinishedSegments,
   FOREGROUND_ALERT_WINDOW_MS,
   formatSeconds,
+  getElapsedMs,
   getForegroundAlertSegment,
   getNextTypeId,
   getRemainingSeconds,
   getSegmentMinutes,
   getSegmentNotification,
   MAX_PLANNED_SEGMENTS,
+  normalizeElapsedMs,
   normalizeSavedSegments,
   normalizeSettings,
   shouldVibrateInApp,
@@ -368,5 +370,36 @@ describe("série de focos até a pausa longa", () => {
       count: 2,
       lastEndTime: 5,
     });
+  });
+});
+
+describe("tempo rodado antes da pausa", () => {
+  const settings = { ...DEFAULT_SETTINGS, autoStartCycles: true };
+
+  it("soma os trechos antes das pausas aos minutos do ciclo", () => {
+    const [first, second] = buildPlan({
+      typeId: "focus",
+      seconds: 600,
+      now: 1_000,
+      focusCount: 0,
+      settings,
+      elapsedMs: 15 * 60_000,
+    });
+    expect(getSegmentMinutes(first, settings)).toBe(25);
+    expect(getElapsedMs(first, 1_000 + 5 * 60_000)).toBe(20 * 60_000);
+    // Só o ciclo pausado carrega o tempo anterior
+    expect(second.elapsedMs).toBeUndefined();
+  });
+
+  it("ignora tempo salvo inválido", () => {
+    for (const raw of [undefined, null, "900", NaN, Infinity, -1, 1e308]) {
+      expect(normalizeElapsedMs(raw)).toBe(0);
+    }
+    expect(
+      getSegmentMinutes(
+        { typeId: "focus", startTime: 0, endTime: 600_000, elapsedMs: 1e308 },
+        settings,
+      ),
+    ).toBe(10);
   });
 });

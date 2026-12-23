@@ -31,11 +31,13 @@ import {
   getDurationSeconds,
   getForegroundAlertSegment,
   getNextTypeId,
+  getElapsedMs,
   getRemainingSeconds,
   getSegmentMinutes,
   getSeriesCount,
   getSegmentNotification,
   getTypeById,
+  normalizeElapsedMs,
   normalizeSavedSegments,
   normalizeSeries,
   shouldVibrateInApp,
@@ -85,6 +87,8 @@ export function TimerProvider({ children }) {
   const [typeId, setTypeId] = useState("focus");
   // Tempo restante de um ciclo pausado no meio; null = duração cheia do modo
   const [pausedSeconds, setPausedSeconds] = useState(null);
+  // Quanto o ciclo pausado já rodou (ms), para o histórico contar o foco inteiro
+  const [pausedElapsedMs, setPausedElapsedMs] = useState(0);
   // Ciclos planejados enquanto o timer roda: [{ typeId, endTime }]; null = parado
   const [segments, setSegments] = useState(null);
   // Quantos ciclos do plano já terminaram e foram contabilizados
@@ -169,6 +173,7 @@ export function TimerProvider({ children }) {
                 ? rawPaused
                 : null,
             );
+            setPausedElapsedMs(normalizeElapsedMs(saved.pausedElapsedMs));
             // `stats` é o contador só de hoje da versão anterior
             const initialHistory =
               saved.history &&
@@ -241,6 +246,7 @@ export function TimerProvider({ children }) {
     const jsonValue = JSON.stringify({
       typeId,
       pausedSeconds,
+      pausedElapsedMs,
       segments,
       processed,
       history,
@@ -253,6 +259,7 @@ export function TimerProvider({ children }) {
   }, [
     typeId,
     pausedSeconds,
+    pausedElapsedMs,
     segments,
     processed,
     history,
@@ -349,6 +356,7 @@ export function TimerProvider({ children }) {
       updateRun(null, 0);
       setTypeId(getNextTypeId(last.typeId, count, settingsRef.current));
       setPausedSeconds(null);
+      setPausedElapsedMs(0);
     },
     [updateRun],
   );
@@ -417,6 +425,7 @@ export function TimerProvider({ children }) {
     const plan = buildPlan({
       typeId,
       seconds: startSeconds,
+      elapsedMs: pausedSeconds != null ? pausedElapsedMs : 0,
       now,
       focusCount: getSeriesCount(
         seriesRef.current,
@@ -459,7 +468,7 @@ export function TimerProvider({ children }) {
       );
       return;
     }
-  }, [typeId, pausedSeconds, currentTask, updateRun]);
+  }, [typeId, pausedSeconds, pausedElapsedMs, currentTask, updateRun]);
 
   // Pausa: guarda quanto faltava no ciclo atual e cancela os avisos
   const pauseTimer = useCallback(() => {
@@ -477,6 +486,7 @@ export function TimerProvider({ children }) {
       const current = plan[finished];
       setTypeId(current.typeId);
       setPausedSeconds(getRemainingSeconds(current.endTime, now));
+      setPausedElapsedMs(getElapsedMs(current, now));
       updateRun(null, 0);
     }
     cancelCycleAlarms();
@@ -502,6 +512,7 @@ export function TimerProvider({ children }) {
       updateRun(null, 0);
       setTypeId(newTimerType.id);
       setPausedSeconds(null);
+      setPausedElapsedMs(0);
     },
     [timerRunning, updateRun],
   );

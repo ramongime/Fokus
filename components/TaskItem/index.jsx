@@ -1,8 +1,11 @@
 import { memo, useRef } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import Swipeable from "react-native-gesture-handler/ReanimatedSwipeable";
 import { IconCheck, IconTrash } from "../Icons";
 import { colors, fontSizes } from "../../constants/theme";
+
+// Quanto o ponteiro pode andar (px) e ainda contar como toque
+const DRAG_TOLERANCE = 10;
 
 // Linha de tarefa sem cartão e sem ícones fixos:
 // tocar no texto edita, deslizar para a esquerda revela "Excluir".
@@ -18,6 +21,23 @@ const TaskItem = memo(function TaskItem({
   onPressDelete,
 }) {
   const swipeRef = useRef(null);
+  // Na web, soltar o mouse depois de arrastar a linha também gera um clique, que
+  // abriria a edição. Compara onde o ponteiro desceu e onde soltou. Tem que ser o
+  // pointerdown: o onPressIn da web atrasa 50 ms e, num arrasto rápido, chega só no fim.
+  // No iOS e no Android o próprio gesto cancela o toque.
+  const pointerStartX = useRef(null);
+  const markPointerStart = (event) => {
+    pointerStartX.current = event.nativeEvent.pageX;
+  };
+  const unlessDragged = (action) => (event) => {
+    const startX = pointerStartX.current;
+    pointerStartX.current = null;
+    const dragged =
+      Platform.OS === "web" &&
+      startX != null &&
+      Math.abs(event?.nativeEvent?.pageX - startX) > DRAG_TOLERANCE;
+    if (!dragged) action(id);
+  };
 
   // Fecha a linha antes de perguntar: se a exclusão for cancelada, ela não fica aberta
   const handleSwipeDelete = () => {
@@ -46,9 +66,9 @@ const TaskItem = memo(function TaskItem({
       // Mantém a ação "Excluir" recortada dentro da linha durante o gesto
       containerStyle={styles.swipeContainer}
     >
-      <View style={styles.row}>
+      <View style={styles.row} onPointerDown={markPointerStart}>
         <Pressable
-          onPress={() => onToggleComplete(id)}
+          onPress={unlessDragged(onToggleComplete)}
           hitSlop={8}
           accessibilityRole="checkbox"
           accessibilityState={{ checked: !!completed }}
@@ -58,7 +78,7 @@ const TaskItem = memo(function TaskItem({
         </Pressable>
         <Pressable
           style={styles.content}
-          onPress={() => onPressEdit(id)}
+          onPress={unlessDragged(onPressEdit)}
           accessibilityRole="button"
           accessibilityLabel={`Editar "${text}"`}
           accessibilityHint="Deslize para a esquerda para excluir"

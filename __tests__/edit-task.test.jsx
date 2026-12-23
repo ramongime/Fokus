@@ -44,6 +44,19 @@ describe("EditTask screen", () => {
     expect(getByDisplayValue("Segunda tarefa")).toBeTruthy();
   });
 
+  // O menu mantém a tela montada: reabrir a mesma tarefa mostrava o campo vazio
+  it("mantém o texto ao salvar sem mudanças e reabrir a mesma tarefa", async () => {
+    useLocalSearchParams.mockReturnValue({ id: "1" });
+    const { getByLabelText, getByText, rerender } = await render(<EditTask />);
+
+    await fireEvent.press(getByText("Salvar"));
+    await rerender(<EditTask />);
+
+    expect(getByLabelText("Descrição da tarefa").props.value).toBe(
+      "Primeira tarefa",
+    );
+  });
+
   it("waits until tasks finish loading before showing the not-found message", async () => {
     useLocalSearchParams.mockReturnValue({ id: "1" });
     useTaskContext.mockReturnValue({

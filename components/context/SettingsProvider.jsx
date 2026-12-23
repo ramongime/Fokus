@@ -16,6 +16,10 @@ import { normalizeSettings } from "./timerLogic";
  */
 export const SettingsContext = createContext();
 
+// Os valores numéricos aceitam número ou função do valor atual, como no setState
+const resolveValue = (next, current) =>
+  typeof next === "function" ? next(current) : next;
+
 const SETTINGS_STORAGE_KEY = "fokus-settings";
 
 export function SettingsProvider({ children }) {
@@ -83,20 +87,32 @@ export function SettingsProvider({ children }) {
     setSettings((oldState) =>
       normalizeSettings({
         ...oldState,
-        durations: { ...oldState.durations, [typeId]: minutes },
+        durations: {
+          ...oldState.durations,
+          [typeId]: resolveValue(minutes, oldState.durations[typeId]),
+        },
       }),
     );
   }, []);
 
   const setLongBreakInterval = useCallback((longBreakInterval) => {
     setSettings((oldState) =>
-      normalizeSettings({ ...oldState, longBreakInterval }),
+      normalizeSettings({
+        ...oldState,
+        longBreakInterval: resolveValue(
+          longBreakInterval,
+          oldState.longBreakInterval,
+        ),
+      }),
     );
   }, []);
 
   const setDailyFocusGoal = useCallback((dailyFocusGoal) => {
     setSettings((oldState) =>
-      normalizeSettings({ ...oldState, dailyFocusGoal }),
+      normalizeSettings({
+        ...oldState,
+        dailyFocusGoal: resolveValue(dailyFocusGoal, oldState.dailyFocusGoal),
+      }),
     );
   }, []);
 

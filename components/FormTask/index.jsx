@@ -33,7 +33,9 @@ export default function FormTask({
       return;
     }
     onFormSubmit(clean);
-    setDescription("");
+    // Volta ao valor inicial (vazio ao criar). A tela continua montada no menu: limpar
+    // aqui deixava o campo vazio ao reabrir uma tarefa salva sem mudanças
+    setDescription(defaultValue);
   };
 
   const formContent = (
