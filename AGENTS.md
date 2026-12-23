@@ -22,7 +22,7 @@ Fokus is an offline-first Pomodoro timer and task manager built with React Nativ
 ## Environment Gotchas
 
 - **Node 22.13+ (`24` in `.nvmrc`)**: Non-interactive shells may default to Node 20. Prefix `PATH` with the Node 24 binary (e.g., `export PATH="$HOME/.nvm/versions/node/v24.21.0/bin:$PATH"`) or run `nvm use` before `npx expo` / `npm ci`.
-- **Android exact alarms**: Preserve `SCHEDULE_EXACT_ALARM` in `app.json` for locked-screen alarm precision on Android 12+.
+- **Android exact alarms**: Preserve `SCHEDULE_EXACT_ALARM` (Android 12) and `USE_EXACT_ALARM` (13+; the former is denied by default on 14+) in `app.json` for locked-screen alarm precision.
 - **Immutable Android notification channels**: Create new channel IDs when changing sound or vibration policies; `timer` is purged on startup.
 - **Notification sound file names**: Become Android resource names, so they must be lowercase and not Java reserved words (`break.wav` broke `expo prebuild`; it is now `pause.wav`).
 - **Android widget refresh**: `plugins/withWidgetUpdatePeriod.js` sets `updatePeriodMillis` (30 min) on the generated widget XML; the widget hides `focusCount` when `focusDay` is not today.

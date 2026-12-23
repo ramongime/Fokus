@@ -213,7 +213,8 @@ Android requires explicit notification channels to govern alert behavior. Becaus
 `expo-widgets` provides an iOS and Android home screen widget showing the current phase, timer, and daily focus goal. iOS receives a timeline for planned segments and uses a native countdown while the app is suspended. Android widgets receive snapshots from the app and update when the app sends new state.
 
 ### 6.3 Android Permissions & Alarm Precision
-- `SCHEDULE_EXACT_ALARM`: Declared in `app.json` to allow Android 12+ to trigger local notifications at exact segment end timestamps rather than in delayed power-saving battery batches.
+- `SCHEDULE_EXACT_ALARM`: Declared in `app.json` to allow Android 12+ to trigger local notifications at exact segment end timestamps rather than in delayed power-saving battery batches. Since Android 14 it is denied by default until the user enables it in system settings.
+- `USE_EXACT_ALARM`: Granted on install from Android 13 on, so alerts stay exact without a settings detour (without it, a 2 min focus alert arrived 80 s late). Google Play restricts it to alarm, timer, and calendar apps and asks for a declaration on publishing.
 - `VIBRATE`: Declared for physical haptic notification delivery.
 - Unnecessary permissions (such as `SYSTEM_ALERT_WINDOW` or external storage access) are explicitly blocked in `android.blockedPermissions`.
 
