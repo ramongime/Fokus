@@ -75,6 +75,17 @@ describe("TaskItem", () => {
       // Teclado e leitor de tela: sem pointerdown antes
       await fireEvent.press(text, at(0));
       expect(onPressEdit).toHaveBeenCalledTimes(2);
+
+      // Arrasto sem clique seguido de ativação por teclado (pageX: 0) não deve ficar bloqueado
+      await fireEvent(text, "pointerDown", at(541));
+      await fireEvent(text, "pointerCancel");
+      await fireEvent.press(text, at(0));
+      expect(onPressEdit).toHaveBeenCalledTimes(3);
+
+      // Mesmo se o navegador não emitir pointerCancel antes do teclado (pageX: 0)
+      await fireEvent(text, "pointerDown", at(541));
+      await fireEvent.press(text, at(0));
+      expect(onPressEdit).toHaveBeenCalledTimes(4);
     });
   });
 

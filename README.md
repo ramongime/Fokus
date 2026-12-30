@@ -20,7 +20,7 @@ Bloqueie a tela, guarde o celular e volte a focar. Quando o tempo acabar, o Foku
 ![Web](https://img.shields.io/badge/Web-✓-4285F4?style=flat-square&logo=googlechrome&logoColor=white)
 ![ESLint](https://img.shields.io/badge/lint-0_avisos-00F4BF?style=flat-square&logo=eslint&logoColor=white)
 ![Prettier](https://img.shields.io/badge/code_style-prettier-F7B93E?style=flat-square&logo=prettier&logoColor=black)
-![Jest](https://img.shields.io/badge/testes-234_passando-C21325?style=flat-square&logo=jest&logoColor=white)
+![Jest](https://img.shields.io/badge/testes-303_passando-C21325?style=flat-square&logo=jest&logoColor=white)
 [![CI](https://github.com/ramongime/Fokus/actions/workflows/ci.yml/badge.svg)](https://github.com/ramongime/Fokus/actions/workflows/ci.yml)
 
 [Funcionalidades](#-funcionalidades) •
@@ -197,24 +197,30 @@ fokus/
 │   └── edit-task/[id].jsx       #    Editar tarefa
 ├── components/                  # 🧩 Componentes visuais (dados e ações via props)
 │   ├── FokusButton/  Timer/  TaskItem/  TaskPicker/  PomodoroCounter/
-│   ├── WeekChart/  StatTile/  SettingRow/  Stepper/  FormTask/
-│   ├── ConfirmModal/  Icons/ ...
+│   ├── WeekChart/  MonthCalendar/  TaskBreakdownCard/  StatTile/
+│   ├── SettingRow/  Stepper/  FormTask/  ConfirmModal/  RestoreModal/  Icons/ ...
 │   └── context/                 # 🧠 Estado global
 │       ├── SettingsProvider.jsx #    Configurações + AsyncStorage
 │       ├── TaskProvider.jsx     #    Tarefas + AsyncStorage
-│       ├── TimerProvider.jsx    #    Timer, ciclos, histórico + notificações
+│       ├── TimerProvider.jsx    #    Timer, ciclos, histórico + alertas
+│       ├── usePersistedStorage.js #  Barreira compartilhada de hidratação/gravação
 │       ├── timerLogic.js        #    Regras puras do timer (testadas)
+│       ├── settingsLogic.js     #    Normalização de configurações (testada)
 │       ├── historyLogic.js      #    Histórico por dia, semana, tarefa e sequência (testadas)
 │       ├── taskLogic.js         #    Validação e junção de tarefas (testadas)
 │       ├── backupLogic.js       #    Exportar e ler backups (testadas)
 │       └── timerNotifications.js
+├── services/                    # 🔌 Serviços nativos e web
+│   ├── audioService.js          #    Sons em primeiro plano (expo-audio / Web Audio)
+│   ├── cycleAlerts.js           #    Coordenador de alertas do ciclo
+│   └── backupStorage.js         #    Exportar/selecionar arquivo de backup
 ├── constants/                   # 🎛️ Configuração
 │   ├── theme.js                 #    Cores, fontes e raios
 │   ├── settings.js              #    Configurações padrão e limites
 │   └── pomodoro.js              #    Modos do timer e textos das notificações
 ├── plugins/                     # 🔌 Config plugins próprios (atualização do widget Android)
 ├── scripts/screenshots.mjs      # 📸 Gera as imagens do README
-├── widgets/                     # 📱 Widgets nativos + sincronização de estado
+├── widgets/                     # 📱 Widgets nativos + widgetLogic.js + WidgetSync
 ├── .github/workflows/ci.yml     # 🤖 Lint + testes + bundle a cada push
 └── docs/                        # 🖼️ Imagens deste README
 ```
@@ -222,12 +228,11 @@ fokus/
 **Como as peças se encaixam:**
 
 - 🧭 **Telas finas**: pegam dados de um hook (`useTaskContext`, `useTimerContext`, `useSettingsContext`) e montam a UI. Telas sem o relógio usam `useTimerSummaryContext`, que não renderiza a cada segundo.
-- 🧠 **Um Provider por domínio**: estado, persistência no `AsyncStorage` e ações ficam juntos.
+- 🧠 **Um Provider por domínio**: estado, persistência no `AsyncStorage` (via `usePersistedStorage`) e ações ficam juntos.
 - 🧩 **Componentes burros**: recebem tudo por props e nunca acessam o contexto.
 - 📝 **Um formulário para criar e editar**: `FormTask` muda só pelo `defaultValue`.
 - 🎨 **Tema único**: nenhuma cor solta; tudo vem de [`constants/theme.js`](constants/theme.js).
-- 🧪 **Regras em funções puras**: a lógica do timer e do histórico fica em `timerLogic.js` e
-  `historyLogic.js`, sem React, e é testada. Os arquivos de lógica têm comentários explicando o papel de cada parte.
+- 🧪 **Regras em funções puras**: a lógica do timer, configurações, histórico, tarefas, backup e widgets fica em `*Logic.js`, sem React, e é testada. Os arquivos de lógica têm comentários explicando o papel de cada parte.
 
 ### 🤖 Qualidade
 
@@ -261,7 +266,7 @@ Quer usar esse mesmo padrão em outro app? Tem uma skill pronta em
 - [x] Notificação no fim de cada ciclo
 - [x] Emendar automaticamente foco → pausa → foco (com opção de desligar)
 - [x] Vincular uma tarefa ao pomodoro em andamento
-- [x] Contador de pomodoros concluídos por dia
+- [x] Contador de focos concluídos por dia
 - [x] Durações personalizáveis
 - [x] Testes automatizados com `jest-expo`
 - [x] Confirmação antes de excluir e acessibilidade

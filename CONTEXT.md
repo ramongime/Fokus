@@ -29,9 +29,12 @@ The application operates under a strict **local-first, zero-backend architecture
 │   ┌──────────────────────────────┐        ┌────────────────────────┐   │
 │   │ Pure Functional Logic Engine │        │ Native Platform Bridge │   │
 │   │  - timerLogic.js             │        │  - timerNotifications  │   │
-│   │  - historyLogic.js           │        │  - expo-notifications  │   │
-│   └──────────────┬───────────────┘        │  - expo-haptics / OS   │   │
-│                  │                        └────────────┬───────────┘   │
+│   │  - settingsLogic.js          │        │  - cycleAlerts         │   │
+│   │  - historyLogic.js           │        │  - audioService        │   │
+│   │  - taskLogic.js              │        │  - backupStorage       │   │
+│   │  - backupLogic.js            │        │  - Vibration / OS      │   │
+│   │  - widgetLogic.js            │        └────────────┬───────────┘   │
+│   └──────────────┬───────────────┘                     │               │
 │                  ▼                                     ▼               │
 │   ┌──────────────────────────────┐        ┌────────────────────────┐   │
 │   │  AsyncStorage Key-Value DB   │        │ Native Operating System│   │
@@ -66,16 +69,19 @@ Powered by Expo Router and its built-in Drawer (`expo-router/drawer`):
 
 ### 2.3 Pure Functional Logic Engines (`components/context/`)
 All temporal mathematics, state derivations, and cycle planning logic are isolated in side-effect-free JavaScript modules:
-- `timerLogic.js`: Pure functions for phase determination, duration calculation, end timestamp projection (`buildPlan`), segment counting, settings normalization, and notification copy generation.
+- `timerLogic.js`: Pure functions for phase determination, duration calculation, end timestamp projection (`buildPlan`), segment counting, and notification copy generation.
+- `settingsLogic.js`: Pure settings normalization (`normalizeSettings`) enforcing `DEFAULT_SETTINGS` and `SETTINGS_LIMITS`.
 - `historyLogic.js`: Pure functions for daily bucket aggregation, 365-day retention filtering, per-task breakdown (`summarizeTasks`), backup merging (`mergeHistory`), weekly and monthly calendar structuring, daily goal progress, and consecutive day streak calculations.
+- `taskLogic.js`: Pure task list normalization (`normalizeStoredTasks`) and backup merge (`mergeTasks`), including string IDs and `MAX_TASKS`.
+- `backupLogic.js`: Pure backup serialization and parsing (`buildBackup`, `parseBackup`) using the same normalizers as load.
+- `widgets/widgetLogic.js`: Pure snapshot and iOS timeline builders (`buildWidgetSnapshot`, `buildWidgetTimeline`) keeping `WidgetSync.jsx` as a thin adapter.
 - Because these engines receive the current timestamp (`now`) as an explicit parameter and perform zero I/O, 100% of domain transitions are verifiable in unit tests without mocking timers or system clocks.
 
-### 2.4 Native Device Abstraction (`components/context/timerNotifications.js`)
-- Interfaces with `expo-notifications` to schedule and cancel local OS alerts.
-- Configures persistent Android notification channels with dedicated vibration and sound policies.
-- Encapsulates OS permission checks and gracefully degrades functionality if notifications are rejected.
+### 2.4 Native Device Abstraction (`components/context/timerNotifications.js` & `services/cycleAlerts.js`)
+- `timerNotifications.js` interfaces with `expo-notifications` to schedule and cancel local OS alerts, configures persistent Android notification channels once per session, and gracefully degrades if notifications are rejected.
+- `services/cycleAlerts.js` coordinates foreground completion alerts (`services/audioService.js` + `Vibration`), scheduled background notifications, and Android ongoing presence outside `TimerProvider`.
 
-`widgets/WidgetSync.jsx` is mounted at the root layout and projects timer state into the native home screen widget without adding widget APIs to the timer provider.
+`widgets/WidgetSync.jsx` is mounted at the root layout and projects hydrated timer state (via `widgets/widgetLogic.js`) into the native home screen widget without adding widget APIs to the timer provider.
 
 ---
 
@@ -99,10 +105,10 @@ Fokus avoids heavyweight state libraries (such as Redux or MobX) in favor of dom
 
 ### 3.1 Strict Dependency Invariant
 1. **`SettingsProvider` (Root)**:
-   - Manages user preferences: `durations` (focus, short break, long break in minutes), `autoStartCycles` (continuous chaining), `longBreakInterval` (number of focus cycles before a long break), `vibrate`, and `hasSeenWelcome`.
+   - Manages user preferences: `durations` (focus, short break, long break in minutes), `autoStartCycles` (continuous chaining), `longBreakInterval` (number of focus cycles before a long break), `vibrate`, `distinctSounds`, `dailyFocusGoal`, and `hasSeenWelcome`.
    - Has zero domain dependencies.
 2. **`TasksProvider` (Intermediate)**:
-   - Manages the task collection: `tasks`, `addTask`, `editTask`, `deleteTask`, `toggleTaskCompleted`, `addPomodorosToTask`.
+   - Manages the task collection: `tasks`, `addTask`, `updateTask`, `deleteTask`, `toggleTaskCompleted`, `addPomodorosToTask`, and `importTasks`.
    - Depends only on its isolated persistence partition.
 3. **`TimerProvider` (Leaf Consumer)**:
    - Consumes `settings` from `SettingsProvider` to determine duration lengths and cycle chaining rules.
@@ -186,9 +192,8 @@ Persistence is managed via `@react-native-async-storage/async-storage` using ded
 AsyncStorage read operations are asynchronous. If a React component initializes state with default values and writes state back to storage upon mutation, a race condition occurs on mount: default state can overwrite existing persisted storage before the initial read resolves.
 
 To guarantee storage integrity:
-- Every provider introduces an `isLoaded` boolean state flag, initialized to `false`.
-- Storage writing `useEffect` hooks are gated behind `if (!isLoaded) return;`.
-- In `TimerProvider`, timer ticks and segment completions are held until `isLoaded && settingsLoaded && tasksLoaded` are all `true`, ensuring task counters are never written against an unhydrated task list.
+- Every provider uses the shared `usePersistedStorage` hook, which keeps an `isLoaded` boolean state flag initialized to `false`. `isLoaded` becomes `true` when the read finishes (success, invalid JSON, or `getItem` failure) so the UI is never stuck on the splash. Writes stay gated: they run only after a successful read, so a failed `getItem` never overwrites saved data with defaults.
+- In `TimerProvider`, timer ticks, `startTimer`, and segment completions are held until `isLoaded && settingsLoaded && tasksLoaded` are all `true`, ensuring task counters are never written against an unhydrated task list. `WidgetSync` also waits for `settingsLoaded && timerLoaded` before publishing snapshots or timelines.
 
 ### 5.3 Schema Migration & Resilience
 Fokus provides defensive parsing and forward-compatible migration:
@@ -197,7 +202,7 @@ Fokus provides defensive parsing and forward-compatible migration:
 3. **Settings Normalization**: Stored settings are passed through `normalizeSettings()`, filling in any missing keys from `DEFAULT_SETTINGS` and bounding numbers using `SETTINGS_LIMITS`.
 
 ### 5.4 Backup (Export / Restore)
-`app/settings.jsx` ("Seus dados") exports `{ app: "fokus", version, exportedAt, settings, tasks, history }` as JSON (`backupLogic.js`). Native shares the text through `Share` (`shareBackup.js`); web downloads a `.json` file (`shareBackup.web.js`). Restore takes a file picked with `expo-document-picker` (`pickBackupFile.js`, read with `expo-file-system`; `pickBackupFile.web.js` reads the browser `File`) or pasted text, validates it with the same normalizers used on load, then: settings are replaced (`replaceSettings`), tasks are merged by id (`importTasks` → `mergeTasks`), and history is merged keeping the larger count per day (`importHistory` → `mergeHistory`), so restoring a backup twice does not double count. The running timer is never part of a backup.
+`app/settings.jsx` ("Seus dados") exports `{ app: "fokus", version, exportedAt, settings, tasks, history }` as JSON (`backupLogic.js`). Native shares the text through `Share` (`services/backupStorage.js`); web downloads a `.json` file (`services/backupStorage.web.js`). Restore takes a file picked with `expo-document-picker` (`services/backupStorage.js`, read with `expo-file-system`; `services/backupStorage.web.js` reads the browser `File` or validates the `fetch` blob) or pasted text, validates it with the same normalizers used on load, then: settings are replaced (`replaceSettings`), tasks are merged by id (`importTasks` → `mergeTasks`), and history is merged keeping the larger count per day (`importHistory` → `mergeHistory`), so restoring a backup twice does not double count. The running timer is never part of a backup.
 
 ---
 
@@ -206,7 +211,7 @@ Fokus provides defensive parsing and forward-compatible migration:
 ### 6.1 Native OS Notification Channels (Android)
 Android requires explicit notification channels to govern alert behavior. Because channel sound and vibration parameters cannot be modified once created, Fokus registers default-sound channels and separate channels for each custom sound/vibration combination:
 - Channels `cycles` and `cycles-quiet`: High importance, default sound, with and without vibration.
-- Channels `cycles-focus-*` and `cycles-break-*`: High importance, custom focus or break sound, with and without vibration.
+- Channels `cycles-focus-*` and `cycles-pause-*`: High importance, custom focus or break sound, with and without vibration (`cycles-break-*` are purged as obsolete).
 - Deprecated channels (`LEGACY_CHANNEL_ID = "timer"`) are deleted asynchronously during permission setup.
 
 ### 6.2 Home Screen Widgets
@@ -219,7 +224,7 @@ Android requires explicit notification channels to govern alert behavior. Becaus
 - Unnecessary permissions (such as `SYSTEM_ALERT_WINDOW` or external storage access) are explicitly blocked in `android.blockedPermissions`.
 
 ### 6.4 Haptic & Vibration In-App Fallback
-When the application is in the foreground, or when running in web environments where native notifications are unavailable, `shouldVibrateInApp` evaluates whether the app should trigger `Vibration.vibrate()`. To prevent unexpected buzzing when users open the app hours after a timer expired, vibration is strictly limited to an active window of 5,000 milliseconds (`VIBRATION_WINDOW_MS`) following segment completion.
+When the application is in the foreground, or when running in web environments where native notifications are unavailable, `shouldVibrateInApp` evaluates whether the app should trigger `Vibration.vibrate()`. To prevent unexpected buzzing when users open the app hours after a timer expired, vibration is strictly limited to an active window of 5,000 milliseconds (`FOREGROUND_ALERT_WINDOW_MS`) following segment completion.
 
 ### 6.5 Security & Privacy Architecture
 - **Zero Network Transmission**: The application makes no outbound HTTP/HTTPS requests.

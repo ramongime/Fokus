@@ -1,11 +1,12 @@
 import { fireEvent, render } from "@testing-library/react-native";
-import { useLocalSearchParams } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 import History from "../app/history";
 import useSettingsContext from "../components/context/useSettingsContext";
 import useTaskContext from "../components/context/useTaskContext";
 import useTimerSummaryContext from "../components/context/useTimerSummaryContext";
 
 jest.mock("expo-router", () => ({
+  router: { setParams: jest.fn() },
   useLocalSearchParams: jest.fn(),
 }));
 
@@ -101,5 +102,26 @@ describe("History screen", () => {
     await fireEvent.press(getByText("Semana"));
     expect(getByText("Focos por dia")).toBeTruthy();
     expect(getAllByText(/Hoje/).length).toBeGreaterThanOrEqual(2);
+  });
+
+  it("permite abrir 'Mês e metas' pelo menu lateral mais de uma vez após voltar para Semana", async () => {
+    useLocalSearchParams.mockReturnValue({ view: "month" });
+    const { getByText, rerender } = await render(<History />);
+
+    expect(getByText("Focos no mês")).toBeTruthy();
+    expect(router.setParams).toHaveBeenCalledWith({ view: undefined });
+
+    // Simula o parâmetro limpo pela tela antes de o usuário voltar para a aba Semana
+    useLocalSearchParams.mockReturnValue({});
+    await rerender(<History />);
+
+    await fireEvent.press(getByText("Semana"));
+    expect(getByText("Focos na semana")).toBeTruthy();
+
+    // Tocar novamente em "Meta diária" no menu navega com { view: "month" }
+    useLocalSearchParams.mockReturnValue({ view: "month" });
+    await rerender(<History />);
+
+    expect(getByText("Focos no mês")).toBeTruthy();
   });
 });

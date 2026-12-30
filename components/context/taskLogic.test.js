@@ -1,5 +1,6 @@
 import {
   MAX_TASK_POMODOROS,
+  MAX_TASKS,
   mergeTasks,
   normalizeStoredTasks,
 } from "./taskLogic";
@@ -15,6 +16,26 @@ describe("normalizeStoredTasks", () => {
       { id: "   ", description: "Em branco" },
     ]);
     expect(result).toEqual([{ id: validMaxId, description: "Válida" }]);
+  });
+
+  it("descarta ids '.' e '..' que causam travessia de rota", () => {
+    const result = normalizeStoredTasks([
+      { id: ".", description: "Ponto" },
+      { id: "..", description: "Dois pontos" },
+      { id: "ok", description: "Válida" },
+    ]);
+    expect(result).toEqual([{ id: "ok", description: "Válida" }]);
+  });
+
+  it("limita a quantidade total de tarefas a MAX_TASKS", () => {
+    const oversized = Array.from({ length: MAX_TASKS + 25 }, (_, i) => ({
+      id: `task-${i}`,
+      description: `Tarefa ${i}`,
+    }));
+    const result = normalizeStoredTasks(oversized);
+    expect(result).toHaveLength(MAX_TASKS);
+    expect(result[0].id).toBe("task-0");
+    expect(result[MAX_TASKS - 1].id).toBe(`task-${MAX_TASKS - 1}`);
   });
 });
 
@@ -43,5 +64,17 @@ describe("mergeTasks", () => {
       { id: "2", description: "Correr" },
       { id: "3", description: "Nova" },
     ]);
+  });
+
+  it("não ultrapassa MAX_TASKS ao mesclar backups", () => {
+    const current = Array.from({ length: MAX_TASKS }, (_, i) => ({
+      id: `cur-${i}`,
+      description: `Atual ${i}`,
+    }));
+    const incoming = [{ id: "nova", description: "Nova" }];
+    expect(mergeTasks(current, incoming)).toHaveLength(MAX_TASKS);
+    expect(
+      mergeTasks(current, incoming).some((task) => task.id === "nova"),
+    ).toBe(false);
   });
 });

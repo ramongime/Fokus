@@ -4,22 +4,12 @@
  * O `now` (horário atual em ms) sempre vem de quem chama.
  */
 import { pomodoro } from "../../constants/pomodoro";
-import { DEFAULT_SETTINGS, SETTINGS_LIMITS } from "../../constants/settings";
 import { todayKey } from "./historyLogic";
 
 // Quantos ciclos à frente são planejados (e notificados) quando os ciclos emendam
 export const MAX_PLANNED_SEGMENTS = 8;
 
 const pad = (value) => String(value).padStart(2, "0");
-
-const clamp = (value, { min, max }) => Math.min(max, Math.max(min, value));
-
-const toBoundedInt = (raw, fallback, limits) => {
-  const numeric = Number(raw);
-  const valid =
-    Number.isFinite(numeric) && numeric !== 0 ? Math.round(numeric) : fallback;
-  return clamp(valid, limits);
-};
 
 // Modo do timer pelo id ("focus", "short", "long"); cai no foco se o id for desconhecido
 export const getTypeById = (id) =>
@@ -170,53 +160,6 @@ export const getSegmentNotification = (segments, index, settings, task) => {
   };
 };
 
-// Completa com os padrões e corrige valores fora dos limites (ex.: dados antigos)
-export const normalizeSettings = (saved = {}) => {
-  const source =
-    saved && typeof saved === "object" && !Array.isArray(saved) ? saved : {};
-  const savedDurations =
-    source.durations &&
-    typeof source.durations === "object" &&
-    !Array.isArray(source.durations)
-      ? source.durations
-      : {};
-  return {
-    autoStartCycles:
-      typeof source.autoStartCycles === "boolean"
-        ? source.autoStartCycles
-        : DEFAULT_SETTINGS.autoStartCycles,
-    vibrate:
-      typeof source.vibrate === "boolean"
-        ? source.vibrate
-        : DEFAULT_SETTINGS.vibrate,
-    distinctSounds:
-      typeof source.distinctSounds === "boolean"
-        ? source.distinctSounds
-        : DEFAULT_SETTINGS.distinctSounds,
-    hasSeenWelcome: source.hasSeenWelcome === true,
-    longBreakInterval: toBoundedInt(
-      source.longBreakInterval,
-      DEFAULT_SETTINGS.longBreakInterval,
-      SETTINGS_LIMITS.longBreakInterval,
-    ),
-    dailyFocusGoal: toBoundedInt(
-      source.dailyFocusGoal,
-      DEFAULT_SETTINGS.dailyFocusGoal,
-      SETTINGS_LIMITS.dailyFocusGoal,
-    ),
-    durations: Object.fromEntries(
-      Object.keys(DEFAULT_SETTINGS.durations).map((id) => [
-        id,
-        toBoundedInt(
-          savedDurations[id],
-          DEFAULT_SETTINGS.durations[id],
-          SETTINGS_LIMITS.durations[id],
-        ),
-      ]),
-    ),
-  };
-};
-
 // Quanto tempo depois do fim de um ciclo ainda vale disparar alerta/vibração pelo app.
 // Se a pessoa só abrir o app bem depois, o ciclo já acabou faz tempo e não faz sentido alertar.
 export const FOREGROUND_ALERT_WINDOW_MS = 5000;
@@ -234,13 +177,17 @@ export const normalizeSavedSegments = (rawSegments) => {
         typeof s.endTime === "number" &&
         Number.isFinite(s.endTime),
     )
-    .map((s) => ({
-      ...s,
-      typeId: getTypeById(s.typeId).id,
-      ...(typeof s.startTime === "number" && Number.isFinite(s.startTime)
-        ? { startTime: s.startTime }
-        : {}),
-    }));
+    .map((s) => {
+      const elapsedMs = normalizeElapsedMs(s.elapsedMs);
+      return {
+        typeId: getTypeById(s.typeId).id,
+        ...(typeof s.startTime === "number" && Number.isFinite(s.startTime)
+          ? { startTime: s.startTime }
+          : {}),
+        endTime: s.endTime,
+        ...(elapsedMs > 0 ? { elapsedMs } : {}),
+      };
+    });
   return valid.length > 0 ? valid : null;
 };
 

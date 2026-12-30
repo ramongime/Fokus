@@ -82,4 +82,19 @@ describe("Tasks screen", () => {
 
     expect(addTask).toHaveBeenCalledWith("Revisar");
   });
+
+  it("codifica caracteres especiais no id da tarefa ao navegar para edição", async () => {
+    useTaskContext.mockReturnValue({
+      tasks: [{ id: "../settings#100%", description: "Id especial" }],
+      addTask: jest.fn(),
+      deleteTask: jest.fn(),
+      toggleTaskCompleted: jest.fn(),
+    });
+    const { getByText } = await render(<Tasks />);
+
+    await fireEvent.press(getByText("Id especial"));
+    expect(router.navigate).toHaveBeenCalledWith(
+      "/edit-task/..%2Fsettings%23100%25",
+    );
+  });
 });

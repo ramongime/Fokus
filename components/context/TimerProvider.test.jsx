@@ -76,6 +76,7 @@ describe("TimerProvider & useTimerContext", () => {
   afterEach(() => {
     AppState.currentState = originalAppState;
     Platform.OS = originalPlatform;
+    jest.restoreAllMocks();
   });
 
   it("throws descriptive error when useTimerContext is used outside TimerProvider", async () => {
@@ -197,6 +198,9 @@ describe("TimerProvider & useTimerContext", () => {
       "Erro ao carregar o timer",
       expect.any(Error),
     );
+    await waitFor(() => {
+      expect(result.current.isLoaded).toBe(true);
+    });
     warnSpy.mockRestore();
   });
 
@@ -1094,5 +1098,124 @@ describe("TimerProvider & useTimerContext", () => {
 
     expect(result.current.todayCount).toBe(3);
     expect(result.current.seriesCount).toBe(3);
+  });
+
+  it("não dispara alerta em primeiro plano ao desbloquear se o SO já tinha aviso agendado", async () => {
+    const listeners = [];
+    const addListener = jest
+      .spyOn(AppState, "addEventListener")
+      .mockImplementation((event, handler) => {
+        if (event === "change") {
+          listeners.push(handler);
+        }
+        return { remove: jest.fn() };
+      });
+    const vibrateSpy = jest
+      .spyOn(Vibration, "vibrate")
+      .mockImplementation(() => {});
+
+    AsyncStorage.getItem.mockImplementation(async (key) => {
+      if (key === "fokus-timer")
+        return JSON.stringify({ typeId: "focus", pausedSeconds: 1 });
+      if (key === "fokus-settings")
+        return JSON.stringify({
+          ...DEFAULT_SETTINGS,
+          autoStartCycles: false,
+          vibrate: true,
+        });
+      return null;
+    });
+
+    const { result } = await renderHook(() => useTimerContext(), {
+      wrapper: AllProviders,
+    });
+
+    await waitFor(() => {
+      expect(result.current.seconds).toBe(1);
+    });
+
+    jest.useFakeTimers();
+    try {
+      await act(async () => {
+        result.current.toggleTimer();
+      });
+      expect(result.current.timerRunning).toBe(true);
+      expect(scheduleTimerNotifications).toHaveBeenCalled();
+
+      await act(() => {
+        AppState.currentState = "background";
+        listeners.forEach((handler) => handler("background"));
+      });
+
+      await act(async () => {
+        jest.setSystemTime(Date.now() + 2000);
+      });
+
+      await act(() => {
+        AppState.currentState = "active";
+        listeners.forEach((handler) => handler("active"));
+      });
+
+      expect(result.current.timerRunning).toBe(false);
+      expect(result.current.todayCount).toBe(1);
+      expect(playCycleSound).not.toHaveBeenCalled();
+      expect(vibrateSpy).not.toHaveBeenCalled();
+    } finally {
+      jest.useRealTimers();
+      vibrateSpy.mockRestore();
+      addListener.mockRestore();
+    }
+  });
+
+  it("reagenda as notificações quando a tarefa do foco muda com o timer rodando", async () => {
+    AsyncStorage.getItem.mockImplementation(async (key) => {
+      if (key === "fokus-tasks")
+        return JSON.stringify([
+          { id: "task-1", description: "Ler" },
+          { id: "task-2", description: "Escrever" },
+        ]);
+      return null;
+    });
+
+    const { result } = await renderHook(
+      () => ({
+        timer: useTimerContext(),
+        tasks: useTaskContext(),
+      }),
+      { wrapper: AllProviders },
+    );
+
+    await waitFor(() => {
+      expect(result.current.tasks.isLoaded).toBe(true);
+      expect(result.current.timer.isLoaded).toBe(true);
+    });
+
+    await act(() => {
+      result.current.timer.setCurrentTaskId("task-1");
+    });
+    await act(async () => {
+      result.current.timer.toggleTimer();
+    });
+    expect(scheduleTimerNotifications).toHaveBeenCalled();
+    scheduleTimerNotifications.mockClear();
+    cancelTimerNotifications.mockClear();
+
+    await act(async () => {
+      result.current.timer.setCurrentTaskId("task-2");
+    });
+
+    await waitFor(() => {
+      expect(cancelTimerNotifications).toHaveBeenCalledWith(undefined, {
+        dismissOngoing: false,
+      });
+      expect(scheduleTimerNotifications).toHaveBeenCalledWith(
+        expect.arrayContaining([
+          expect.objectContaining({
+            body: expect.stringContaining("Escrever"),
+          }),
+        ]),
+        expect.any(Object),
+      );
+    });
   });
 });

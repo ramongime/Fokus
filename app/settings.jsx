@@ -7,8 +7,10 @@ import {
   getBackupFileName,
   parseBackup,
 } from "../components/context/backupLogic";
-import { pickBackupFile } from "../components/context/pickBackupFile";
-import { shareBackup } from "../components/context/shareBackup";
+import {
+  pick as pickBackupFile,
+  share as shareBackup,
+} from "../services/backupStorage";
 import useSettingsContext from "../components/context/useSettingsContext";
 import useTaskContext from "../components/context/useTaskContext";
 import { FokusButton } from "../components/FokusButton";

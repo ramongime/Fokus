@@ -43,8 +43,12 @@ Instante exato no tempo em que um **Segmento Planejado** ou **Ciclo de Foco (Pom
 _Avoid_: Contagem regressiva local, atraso acumulado
 
 **Transição de Ciclo**:
-Passagem automática do temporizador ao zerar para o próximo segmento recomendado (pausado por padrão, ou contínuo com **Emendar Ciclos (Ciclos Contínuos)** ativo).
+Passagem automática do temporizador ao zerar para o próximo segmento recomendado (contínua até o fim do **Plano de Ciclos** com **Emendar Ciclos (Ciclos Contínuos)** ativo por padrão, ou pausada pronta para iniciar quando desligado).
 _Avoid_: Reset forçado, reinício automático indesejado, zeramento cego
+
+**Ciclo Pausado**:
+Estado de um **Ciclo de Foco (Pomodoro)** ou pausa interrompido no meio, preservando o tempo já decorrido para contabilização no **Tempo Focado** quando retomado e descartado por **Pular Fase**.
+_Avoid_: Ciclo concluído, pronto, pular fase
 
 **Pular Fase**:
 Ação manual que encerra o segmento atual sem concluí-lo e posiciona o temporizador pausado com duração cheia na fase seguinte da **Série de Focos**; um foco pulado não conta como concluído.
@@ -53,16 +57,16 @@ _Avoid_: Trocar aba, concluir ciclo, transição de ciclo
 ### Gestão de Tarefas
 
 **Tarefa**:
-Item concreto de trabalho cadastrado pelo usuário com descrição, estado de conclusão e **Pomodoros Concluídos**.
+Item concreto de trabalho cadastrado pelo usuário com descrição, estado de conclusão e **Focos da Tarefa**.
 _Avoid_: Ciclo de foco, projeto, compromisso de agenda
 
 **Tarefa do Foco**:
-**Tarefa** única e prioritária selecionada para receber o crédito de **Pomodoros Concluídos** e **Tempo por Tarefa** durante o **Ciclo de Foco (Pomodoro)** ativo.
+**Tarefa** única e prioritária selecionada para receber o crédito de **Focos da Tarefa** e **Tempo por Tarefa** durante o **Ciclo de Foco (Pomodoro)** ativo.
 _Avoid_: Tarefa pendente, tarefa geral, backlog
 
-**Pomodoros Concluídos**:
+**Focos da Tarefa**:
 Contador cumulativo de **Ciclos de Foco (Pomodoro)** finalizados com sucesso no âmbito de uma **Tarefa** específica.
-_Avoid_: Minutos corridos, pontuação
+_Avoid_: Minutos corridos, pontuação, pomodoros concluídos
 
 ### Estatísticas e Histórico
 
@@ -120,9 +124,9 @@ _Avoid_: Sons personalizados, toques do sistema, ringtone
 Política do sistema operacional que controla a entrega visual, sonora e tátil do **Alarme de Conclusão de Ciclo** e da **Notificação Fixa (Ongoing Notification)**.
 _Avoid_: Som interno do aplicativo, grupo de tarefas
 
-**Modo Silencioso com Vibração**:
-Perfil do **Alarme de Conclusão de Ciclo** que suprime áudio e emite apenas pulsações táteis nas trocas de fase.
-_Avoid_: Não perturbe geral, modo mudo sem vibração
+**Ciclo Sem Vibração**:
+Perfil do **Alarme de Conclusão de Ciclo** que mantém o áudio de término e desativa apenas as pulsações táteis nas trocas de fase.
+_Avoid_: Não perturbe geral, modo silencioso sem som
 
 **Janela de Alerta em Primeiro Plano**:
 Intervalo máximo de tolerância após a **Projeção de Término** em que o **Alarme de Conclusão de Ciclo** em primeiro plano ainda é disparado como oportuno.

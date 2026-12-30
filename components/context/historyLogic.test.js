@@ -8,6 +8,7 @@ import {
   getWeek,
   HISTORY_DAYS,
   MAX_DAY_MINUTES,
+  MAX_DAY_TASKS,
   mergeHistory,
   historyFromLegacyStats,
   normalizeHistory,
@@ -445,5 +446,105 @@ describe("limites do histórico", () => {
     expect(normalized["2026-09-26"].minutes).toBe(73);
     expect(formatMinutes(normalized["2026-09-26"].minutes)).toBe("1h13");
     expect(formatMinutes(72.7)).toBe("1h13");
+  });
+
+  it("descarta dias e tarefas com count zero ou fracionário menor que 1", () => {
+    const normalized = normalizeHistory({
+      "2026-09-26": { count: 0, minutes: 25 },
+      "2026-09-25": { count: 0.5, minutes: 10 },
+      "2026-09-24": {
+        count: 1,
+        minutes: 25,
+        tasks: {
+          a: { count: 0, minutes: 25 },
+          b: { count: 0.9, minutes: 10 },
+        },
+      },
+    });
+    expect(normalized).toEqual({
+      "2026-09-24": { count: 1, minutes: 25 },
+    });
+    expect(
+      summarizeTasks(
+        normalizeHistory({
+          "2026-09-26": { count: 0, minutes: 50 },
+          "2026-09-25": {
+            count: 0.5,
+            minutes: 10,
+            tasks: { a: { count: 0.9, minutes: 10 } },
+          },
+        }),
+        ["2026-09-26", "2026-09-25"],
+        [{ id: "a", description: "A" }],
+      ),
+    ).toEqual([]);
+  });
+
+  it("limita a quantidade de tarefas por dia a MAX_DAY_TASKS", () => {
+    const tasks = Object.fromEntries(
+      Array.from({ length: MAX_DAY_TASKS + 30 }, (_, i) => [
+        `t-${i}`,
+        { count: 1, minutes: 1 },
+      ]),
+    );
+    const normalized = normalizeHistory({
+      "2026-09-26": { count: 10, minutes: 250, tasks },
+    });
+    expect(Object.keys(normalized["2026-09-26"].tasks)).toHaveLength(
+      MAX_DAY_TASKS,
+    );
+  });
+
+  it("não ultrapassa MAX_DAY_TASKS ao mesclar o detalhamento do dia", () => {
+    const currentTasks = Object.fromEntries(
+      Array.from({ length: MAX_DAY_TASKS }, (_, i) => [
+        `cur-${i}`,
+        { count: 1, minutes: 1 },
+      ]),
+    );
+    const merged = mergeHistory(
+      {
+        "2026-09-26": { count: 2, minutes: 50, tasks: currentTasks },
+      },
+      {
+        "2026-09-26": {
+          count: 2,
+          minutes: 50,
+          tasks: { extra: { count: 1, minutes: 25 } },
+        },
+      },
+      NOW,
+    );
+    expect(Object.keys(merged["2026-09-26"].tasks)).toHaveLength(MAX_DAY_TASKS);
+    expect(merged["2026-09-26"].tasks.extra).toBeUndefined();
+  });
+
+  it("descarta datas futuras além de hoje + 1 dia no mergeHistory", () => {
+    const tomorrow = todayKey(NOW + 24 * 60 * 60 * 1000);
+    const twoDaysAhead = todayKey(NOW + 2 * 24 * 60 * 60 * 1000);
+    const merged = mergeHistory(
+      {},
+      {
+        "2026-09-26": { count: 1, minutes: 25 },
+        [tomorrow]: { count: 1, minutes: 25 },
+        [twoDaysAhead]: { count: 1, minutes: 25 },
+        "2099-12-31": { count: 5, minutes: 125 },
+      },
+      NOW,
+    );
+    expect(merged).toEqual({
+      "2026-09-26": { count: 1, minutes: 25 },
+      [tomorrow]: { count: 1, minutes: 25 },
+    });
+  });
+
+  it("ignora chaves inválidas ou de protótipo no mergeHistory mesmo sem normalização prévia", () => {
+    const unnormalized = JSON.parse(
+      '{"__proto__":{"count":99,"minutes":99},"constructor":{"count":99,"minutes":99},"2026-09-26":{"count":1,"minutes":25}}',
+    );
+    const merged = mergeHistory({}, unnormalized, NOW);
+    expect(Object.keys(merged)).toEqual(["2026-09-26"]);
+    expect(Object.getPrototypeOf(merged)).toBe(Object.prototype);
+    expect({}.count).toBeUndefined();
   });
 });

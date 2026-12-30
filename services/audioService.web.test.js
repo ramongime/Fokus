@@ -29,6 +29,7 @@ describe("audioService.web", () => {
       currentTime: 10,
       destination: {},
       resume: jest.fn().mockResolvedValue(undefined),
+      close: jest.fn().mockResolvedValue(undefined),
       createOscillator: jest.fn(() => {
         const oscillator = {
           type: "",
@@ -449,12 +450,29 @@ describe("audioService.web", () => {
   });
 
   describe("releaseCycleSounds", () => {
-    it("discards the AudioContext so a subsequent prepare creates a new one", async () => {
+    it("closes and discards the AudioContext so a subsequent prepare creates a new one", async () => {
       await prepareCycleSounds();
+      const firstContext = mockAudioContext;
       releaseCycleSounds();
+      expect(firstContext.close).toHaveBeenCalledTimes(1);
       await prepareCycleSounds();
 
       expect(globalThis.AudioContext).toHaveBeenCalledTimes(2);
+    });
+
+    it("ignores synchronous throw or rejection when closing AudioContext", async () => {
+      await prepareCycleSounds();
+      mockAudioContext.close.mockImplementationOnce(() => {
+        throw new Error("close sync failed");
+      });
+      expect(() => releaseCycleSounds()).not.toThrow();
+
+      await prepareCycleSounds();
+      mockAudioContext.close.mockRejectedValueOnce(
+        new Error("close async failed"),
+      );
+      expect(() => releaseCycleSounds()).not.toThrow();
+      await Promise.resolve();
     });
 
     it("cancels scheduled alarms, stops reconciliation, and removes the statechange listener", async () => {

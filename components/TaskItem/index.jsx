@@ -29,13 +29,20 @@ const TaskItem = memo(function TaskItem({
   const markPointerStart = (event) => {
     pointerStartX.current = event.nativeEvent.pageX;
   };
+  const clearPointerStart = () => {
+    pointerStartX.current = null;
+  };
   const unlessDragged = (action) => (event) => {
     const startX = pointerStartX.current;
     pointerStartX.current = null;
+    const endX = event?.nativeEvent?.pageX;
+    const isKeyboardActivation = event?.nativeEvent?.detail === 0 || endX === 0;
     const dragged =
       Platform.OS === "web" &&
       startX != null &&
-      Math.abs(event?.nativeEvent?.pageX - startX) > DRAG_TOLERANCE;
+      !isKeyboardActivation &&
+      typeof endX === "number" &&
+      Math.abs(endX - startX) > DRAG_TOLERANCE;
     if (!dragged) action(id);
   };
 
@@ -66,7 +73,11 @@ const TaskItem = memo(function TaskItem({
       // Mantém a ação "Excluir" recortada dentro da linha durante o gesto
       containerStyle={styles.swipeContainer}
     >
-      <View style={styles.row} onPointerDown={markPointerStart}>
+      <View
+        style={styles.row}
+        onPointerDown={markPointerStart}
+        onPointerCancel={clearPointerStart}
+      >
         <Pressable
           onPress={unlessDragged(onToggleComplete)}
           hitSlop={8}

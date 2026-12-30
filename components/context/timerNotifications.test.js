@@ -343,6 +343,38 @@ describe("timerNotifications", () => {
 
       expect(Notifications.getPermissionsAsync).toHaveBeenCalledTimes(1);
     });
+
+    it("memoizes Android channel creation across subsequent scheduling calls", async () => {
+      let isolatedNotifications;
+      let isolatedSchedule;
+      jest.isolateModules(() => {
+        isolatedNotifications = require("expo-notifications");
+        ({
+          scheduleTimerNotifications: isolatedSchedule,
+        } = require("./timerNotifications"));
+      });
+      Platform.OS = "android";
+      isolatedNotifications.getPermissionsAsync.mockResolvedValue({
+        granted: true,
+      });
+      isolatedNotifications.deleteNotificationChannelAsync.mockResolvedValue();
+      isolatedNotifications.setNotificationChannelAsync.mockResolvedValue();
+      isolatedNotifications.scheduleNotificationAsync.mockResolvedValue("id");
+
+      await isolatedSchedule([
+        { title: "Foco", body: "1", date: Date.now() + 60000 },
+      ]);
+      const firstCount =
+        isolatedNotifications.setNotificationChannelAsync.mock.calls.length;
+      expect(firstCount).toBe(7);
+
+      await isolatedSchedule([
+        { title: "Foco", body: "2", date: Date.now() + 120000 },
+      ]);
+      expect(
+        isolatedNotifications.setNotificationChannelAsync,
+      ).toHaveBeenCalledTimes(firstCount);
+    });
   });
 
   describe("Ongoing notification on Android", () => {

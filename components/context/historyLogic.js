@@ -245,6 +245,7 @@ export const historyFromLegacyStats = (stats, focusMinutes) => {
 // Limita dados corrompidos ou de um backup adulterado (um número gigante travaria a tela
 // do timer, que desenha uma bolinha por foco).
 export const MAX_DAY_MINUTES = 24 * 60;
+export const MAX_DAY_TASKS = 200;
 export const MAX_TASK_ID_LENGTH = 64;
 
 // Filtra entradas corrompidas ao carregar o histórico salvo no dispositivo (ou um backup)
@@ -261,7 +262,7 @@ export const normalizeHistory = (raw) => {
           typeof entry === "object" &&
           typeof entry.count === "number" &&
           Number.isFinite(entry.count) &&
-          entry.count >= 0,
+          toCount(entry.count) > 0,
       )
       .map(([key, entry]) => {
         const day = {
@@ -299,8 +300,10 @@ const normalizeDayTasks = (raw) => {
         id.length <= MAX_TASK_ID_LENGTH &&
         entry &&
         typeof entry === "object" &&
-        isCount(entry.count),
+        isCount(entry.count) &&
+        toCount(entry.count) > 0,
     )
+    .slice(0, MAX_DAY_TASKS)
     .map(([id, entry]) => [
       id,
       { count: toCount(entry.count), minutes: safeMinutesOf(entry) },
@@ -325,7 +328,10 @@ const mergeDayTasks = (currentTasks, incomingTasks) => {
       });
     }
   }
-  return merged.size > 0 ? Object.fromEntries(merged) : null;
+  if (merged.size === 0) {
+    return null;
+  }
+  return Object.fromEntries([...merged.entries()].slice(0, MAX_DAY_TASKS));
 };
 
 // Junta um histórico importado ao atual: em cada dia vale o registro com mais focos
@@ -333,23 +339,37 @@ const mergeDayTasks = (currentTasks, incomingTasks) => {
 // Em empate de focos, preserva os maiores minutos e mescla o detalhamento por tarefa.
 // Dias além de HISTORY_DAYS são descartados.
 export const mergeHistory = (current, incoming, now) => {
-  const next = { ...current };
-  for (const [key, day] of Object.entries(incoming)) {
-    const existing = next[key];
-    if (!existing || day.count > existing.count) {
-      next[key] = day;
-    } else if (day.count === existing.count) {
-      const mergedTasks = mergeDayTasks(existing.tasks, day.tasks);
-      next[key] = {
-        count: existing.count,
-        minutes: Math.max(existing.minutes, day.minutes),
-        ...(mergedTasks ? { tasks: mergedTasks } : {}),
-      };
+  const next = new Map();
+  if (current && typeof current === "object" && !Array.isArray(current)) {
+    for (const [key, day] of Object.entries(current)) {
+      if (isDayKey(key) && day && typeof day === "object") {
+        next.set(key, day);
+      }
+    }
+  }
+  if (incoming && typeof incoming === "object" && !Array.isArray(incoming)) {
+    for (const [key, day] of Object.entries(incoming)) {
+      if (!isDayKey(key) || !day || typeof day !== "object") {
+        continue;
+      }
+      const existing = next.get(key);
+      if (!existing || day.count > existing.count) {
+        next.set(key, day);
+      } else if (day.count === existing.count) {
+        const mergedTasks = mergeDayTasks(existing.tasks, day.tasks);
+        next.set(key, {
+          count: existing.count,
+          minutes: Math.max(existing.minutes, day.minutes),
+          ...(mergedTasks ? { tasks: mergedTasks } : {}),
+        });
+      }
     }
   }
   const oldestKey = todayKey(daysBefore(now, HISTORY_DAYS - 1));
+  // Permite +1 dia para acomodar fusos extremos (UTC-12 a UTC+14) sem aceitar datas futuras
+  const newestKey = todayKey(daysBefore(now, -1));
   return Object.fromEntries(
-    Object.entries(next).filter(([key]) => key >= oldestKey),
+    [...next.entries()].filter(([key]) => key >= oldestKey && key <= newestKey),
   );
 };
 

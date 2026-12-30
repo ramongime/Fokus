@@ -15,7 +15,8 @@ import { colors, fontSizes, radii } from "../../constants/theme";
 
 const TaskSeparator = () => <View style={styles.separator} />;
 const keyExtractor = (item) => item.id;
-const openEdit = (id) => router.navigate(`/edit-task/${id}`);
+const openEdit = (id) =>
+  router.navigate(`/edit-task/${encodeURIComponent(id)}`);
 
 export default function Tasks() {
   const { tasks, addTask, deleteTask, toggleTaskCompleted } = useTaskContext();

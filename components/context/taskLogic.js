@@ -8,12 +8,16 @@ import { MAX_TASK_ID_LENGTH } from "./historyLogic";
 // Teto do total de focos de uma tarefa: muito acima do uso real, e evita que um
 // backup editado mostre "1e+308 focos" na lista
 export const MAX_TASK_POMODOROS = 1_000_000;
+export const MAX_TASKS = 1000;
 
 export const normalizeStoredTasks = (rawList) => {
   const seenIds = new Set();
   const normalized = [];
 
   for (const item of rawList) {
+    if (normalized.length >= MAX_TASKS) {
+      break;
+    }
     if (!item || typeof item !== "object" || Array.isArray(item)) {
       continue;
     }
@@ -21,7 +25,13 @@ export const normalizeStoredTasks = (rawList) => {
       continue;
     }
     const id = String(item.id).trim();
-    if (!id || id.length > MAX_TASK_ID_LENGTH || seenIds.has(id)) {
+    if (
+      !id ||
+      id === "." ||
+      id === ".." ||
+      id.length > MAX_TASK_ID_LENGTH ||
+      seenIds.has(id)
+    ) {
       continue;
     }
     seenIds.add(id);
@@ -62,5 +72,5 @@ export const mergeTasks = (current, incoming) => {
     const pomodoros = Math.max(task.pomodoros ?? 0, other.pomodoros ?? 0);
     return pomodoros > 0 ? { ...other, pomodoros } : { ...other };
   });
-  return [...merged, ...incomingById.values()];
+  return [...merged, ...incomingById.values()].slice(0, MAX_TASKS);
 };

@@ -1,5 +1,6 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { act, renderHook, waitFor } from "@testing-library/react-native";
+import { MAX_TASK_POMODOROS, MAX_TASKS } from "./taskLogic";
 import { TasksProvider } from "./TaskProvider";
 import useTaskContext from "./useTaskContext";
 
@@ -99,7 +100,7 @@ describe("TasksProvider & useTaskContext", () => {
     expect(result.current.tasks).toEqual([{ id: "7", description: "Válida" }]);
   });
 
-  it("keeps isLoaded false and prevents disk overwrite when loading throws", async () => {
+  it("libera isLoaded e impede sobrescrever o disco quando a leitura falha", async () => {
     const warnSpy = jest.spyOn(console, "warn").mockImplementation(() => {});
     AsyncStorage.getItem.mockRejectedValueOnce(new Error("Storage corrupted"));
 
@@ -107,10 +108,9 @@ describe("TasksProvider & useTaskContext", () => {
       wrapper: ({ children }) => <TasksProvider>{children}</TasksProvider>,
     });
 
-    // Wait a tick for async error catch to execute
-    await new Promise((resolve) => setTimeout(resolve, 50));
-
-    expect(result.current.isLoaded).toBe(false);
+    await waitFor(() => {
+      expect(result.current.isLoaded).toBe(true);
+    });
     expect(AsyncStorage.setItem).not.toHaveBeenCalled();
     expect(warnSpy).toHaveBeenCalledWith(
       "Erro ao carregar tarefas",
@@ -146,6 +146,29 @@ describe("TasksProvider & useTaskContext", () => {
     expect(result.current.tasks).toHaveLength(1);
     expect(result.current.tasks[0].description).toBe("Nova tarefa de teste");
     expect(typeof result.current.tasks[0].id).toBe("string");
+  });
+
+  it("recusa addTask quando a lista já atingiu MAX_TASKS", async () => {
+    const stored = Array.from({ length: MAX_TASKS }, (_, i) => ({
+      id: `t-${i}`,
+      description: `Tarefa ${i}`,
+    }));
+    AsyncStorage.getItem.mockResolvedValueOnce(JSON.stringify(stored));
+
+    const { result } = await renderHook(() => useTaskContext(), {
+      wrapper: ({ children }) => <TasksProvider>{children}</TasksProvider>,
+    });
+
+    await waitFor(() => {
+      expect(result.current.tasks).toHaveLength(MAX_TASKS);
+    });
+
+    let newId = "sentinel";
+    await act(() => {
+      newId = result.current.addTask("Além do teto");
+    });
+    expect(newId).toBeNull();
+    expect(result.current.tasks).toHaveLength(MAX_TASKS);
   });
 
   it("returns the new task id from addTask so callers can link it", async () => {
@@ -281,6 +304,13 @@ describe("TasksProvider & useTaskContext", () => {
     });
     expect(result.current.tasks.find((t) => t.id === "task-b")?.pomodoros).toBe(
       5,
+    );
+
+    await act(() => {
+      result.current.addPomodorosToTask("task-b", MAX_TASK_POMODOROS);
+    });
+    expect(result.current.tasks.find((t) => t.id === "task-b")?.pomodoros).toBe(
+      MAX_TASK_POMODOROS,
     );
   });
 

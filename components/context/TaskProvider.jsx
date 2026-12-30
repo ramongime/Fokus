@@ -1,4 +1,3 @@
-import AsyncStorage from "@react-native-async-storage/async-storage";
 import {
   createContext,
   useCallback,
@@ -7,7 +6,13 @@ import {
   useRef,
   useState,
 } from "react";
-import { mergeTasks, normalizeStoredTasks } from "./taskLogic";
+import {
+  MAX_TASK_POMODOROS,
+  MAX_TASKS,
+  mergeTasks,
+  normalizeStoredTasks,
+} from "./taskLogic";
+import { usePersistedStorage } from "./usePersistedStorage";
 
 export const TaskContext = createContext();
 
@@ -15,71 +20,57 @@ const TASKS_STORAGE_KEY = "fokus-tasks";
 
 export function TasksProvider({ children }) {
   const [tasks, setTasks] = useState([]);
-  const [isLoaded, setIsLoaded] = useState(false);
   const lastIdRef = useRef(0);
+  const tasksRef = useRef(tasks);
 
   useEffect(() => {
-    const loadTasks = async () => {
-      try {
-        const jsonValue = await AsyncStorage.getItem(TASKS_STORAGE_KEY);
-        let parsed = [];
-        if (jsonValue != null) {
-          try {
-            parsed = JSON.parse(jsonValue);
-          } catch (parseError) {
-            console.warn(
-              "Tarefas salvas inválidas, iniciando vazio",
-              parseError,
-            );
-          }
-        }
-        const loadedData = Array.isArray(parsed) ? parsed : [];
-        // Tarefas antigas foram salvas com id numérico
-        const normalized = normalizeStoredTasks(loadedData);
-        for (const task of normalized) {
-          const numericId = Number(task.id);
-          if (Number.isFinite(numericId) && numericId > lastIdRef.current) {
-            lastIdRef.current = numericId;
-          }
-        }
-        setTasks(normalized);
-        setIsLoaded(true);
-      } catch (e) {
-        // Sem isLoaded, nada é gravado e as tarefas salvas não são sobrescritas
-        console.warn("Erro ao carregar tarefas", e);
+    tasksRef.current = tasks;
+  }, [tasks]);
+
+  const hydrateTasks = useCallback((parsed) => {
+    const loadedData = Array.isArray(parsed) ? parsed : [];
+    // Tarefas antigas foram salvas com id numérico
+    const normalized = normalizeStoredTasks(loadedData);
+    for (const task of normalized) {
+      const numericId = Number(task.id);
+      if (Number.isFinite(numericId) && numericId > lastIdRef.current) {
+        lastIdRef.current = numericId;
       }
-    };
-    loadTasks();
+    }
+    setTasks(normalized);
   }, []);
 
-  useEffect(() => {
-    const storeData = async (value) => {
-      try {
-        const jsonValue = JSON.stringify(value);
-        await AsyncStorage.setItem(TASKS_STORAGE_KEY, jsonValue);
-      } catch (e) {
-        console.warn("Erro ao salvar tarefas", e);
-      }
-    };
-    if (isLoaded) {
-      storeData(tasks);
-    }
-  }, [tasks, isLoaded]);
+  const { isLoaded } = usePersistedStorage({
+    storageKey: TASKS_STORAGE_KEY,
+    onHydrate: hydrateTasks,
+    valueToSave: tasks,
+    parseErrorMessage: "Tarefas salvas inválidas, iniciando vazio",
+    loadErrorMessage: "Erro ao carregar tarefas",
+    saveErrorMessage: "Erro ao salvar tarefas",
+  });
 
   // Devolve o id para quem cria já poder vincular a tarefa (ex.: ao foco atual)
   const addTask = useCallback((description) => {
     const clean = description?.trim().slice(0, 120);
     if (!clean) return null;
+    if (tasksRef.current.length >= MAX_TASKS) {
+      return null;
+    }
     const candidate = Math.max(Date.now(), lastIdRef.current + 1);
     lastIdRef.current = candidate;
     const id = String(candidate);
-    setTasks((oldState) => [
-      ...oldState,
-      {
-        description: clean,
-        id,
-      },
-    ]);
+    setTasks((oldState) => {
+      if (oldState.length >= MAX_TASKS) {
+        return oldState;
+      }
+      return [
+        ...oldState,
+        {
+          description: clean,
+          id,
+        },
+      ];
+    });
     return id;
   }, []);
 
@@ -108,12 +99,14 @@ export function TasksProvider({ children }) {
         t.id === id
           ? {
               ...t,
-              pomodoros:
+              pomodoros: Math.min(
                 (typeof t.pomodoros === "number" &&
                 Number.isFinite(t.pomodoros) &&
                 t.pomodoros >= 0
                   ? t.pomodoros
                   : 0) + amount,
+                MAX_TASK_POMODOROS,
+              ),
             }
           : t,
       ),

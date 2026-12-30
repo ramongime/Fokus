@@ -73,7 +73,7 @@ describe("SettingsProvider & useSettingsContext", () => {
     expect(result.current.settings.durations.focus).toBe(45);
   });
 
-  it("keeps isLoaded false and prevents disk overwrite when loading throws", async () => {
+  it("libera isLoaded e impede sobrescrever o disco quando a leitura falha", async () => {
     const warnSpy = jest.spyOn(console, "warn").mockImplementation(() => {});
     AsyncStorage.getItem.mockRejectedValueOnce(new Error("Disk error"));
 
@@ -83,10 +83,9 @@ describe("SettingsProvider & useSettingsContext", () => {
       ),
     });
 
-    // Wait a tick for async error catch to execute
-    await new Promise((resolve) => setTimeout(resolve, 50));
-
-    expect(result.current.isLoaded).toBe(false);
+    await waitFor(() => {
+      expect(result.current.isLoaded).toBe(true);
+    });
     expect(AsyncStorage.setItem).not.toHaveBeenCalled();
     expect(result.current.settings).toEqual(DEFAULT_SETTINGS);
     expect(warnSpy).toHaveBeenCalledWith(
@@ -239,5 +238,32 @@ describe("SettingsProvider & useSettingsContext", () => {
     });
     expect(nullResult.current.settings).toEqual(DEFAULT_SETTINGS);
     warnSpy.mockRestore();
+  });
+
+  it("preserva hasSeenWelcome ao restaurar configurações de um backup", async () => {
+    AsyncStorage.getItem.mockResolvedValueOnce(
+      JSON.stringify({ ...DEFAULT_SETTINGS, hasSeenWelcome: true }),
+    );
+
+    const { result } = await renderHook(() => useSettingsContext(), {
+      wrapper: ({ children }) => (
+        <SettingsProvider>{children}</SettingsProvider>
+      ),
+    });
+
+    await waitFor(() => {
+      expect(result.current.isLoaded).toBe(true);
+    });
+    expect(result.current.settings.hasSeenWelcome).toBe(true);
+
+    await act(() => {
+      result.current.replaceSettings({
+        dailyFocusGoal: 6,
+        hasSeenWelcome: false,
+      });
+    });
+
+    expect(result.current.settings.dailyFocusGoal).toBe(6);
+    expect(result.current.settings.hasSeenWelcome).toBe(true);
   });
 });

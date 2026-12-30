@@ -1,4 +1,3 @@
-import AsyncStorage from "@react-native-async-storage/async-storage";
 import {
   createContext,
   useCallback,
@@ -7,15 +6,17 @@ import {
   useRef,
   useState,
 } from "react";
-import { AppState, Vibration } from "react-native";
+import { AppState } from "react-native";
 import { DEFAULT_SETTINGS } from "../../constants/settings";
 import {
-  cancelCycleAlarms,
-  playCycleSound,
-  prepareCycleSounds,
-  releaseCycleSounds,
-  scheduleCycleAlarms,
-} from "../../services/audioService";
+  cancelCycleAlerts,
+  dismissOngoingAlert,
+  notifyForegroundCompletion,
+  releaseCycleAlerts,
+  rescheduleRemainingCycleAlerts,
+  scheduleCycleAlerts,
+  updateOngoingAlert,
+} from "../../services/cycleAlerts";
 import {
   addFocusSessions,
   getTodayCount,
@@ -29,26 +30,17 @@ import {
   buildPlan,
   countFinishedSegments,
   getDurationSeconds,
-  getForegroundAlertSegment,
-  getNextTypeId,
   getElapsedMs,
+  getNextTypeId,
   getRemainingSeconds,
   getSegmentMinutes,
   getSeriesCount,
-  getSegmentNotification,
   getTypeById,
   normalizeElapsedMs,
   normalizeSavedSegments,
   normalizeSeries,
-  shouldVibrateInApp,
 } from "./timerLogic";
-import {
-  cancelTimerNotifications,
-  dismissOngoingNotification,
-  scheduleTimerNotifications,
-  showOngoingNotification,
-  VIBRATION_PATTERN,
-} from "./timerNotifications";
+import { usePersistedStorage } from "./usePersistedStorage";
 import useSettingsContext from "./useSettingsContext";
 import useTaskContext from "./useTaskContext";
 
@@ -60,9 +52,9 @@ import useTaskContext from "./useTaskContext";
  * celular bloquear e o JavaScript ficar congelado, ao voltar o valor já está certo.
  *
  * Fluxo:
- *   play   -> buildPlan monta os ciclos, prepara o áudio e agenda notificações/alarmes
+ *   play   -> buildPlan monta os ciclos e scheduleCycleAlerts agenda os avisos
  *   tick   -> descobre em qual ciclo estamos, contabiliza os que terminaram e atualiza a tela
- *   pausa  -> guarda o tempo restante e cancela as notificações e alarmes de áudio
+ *   pausa  -> guarda o tempo restante e cancela os alertas
  *   fim    -> para no próximo modo sugerido (pausa curta, longa ou foco)
  */
 export const TimerContext = createContext();
@@ -100,7 +92,6 @@ export function TimerProvider({ children }) {
   // se você está focando nela. null = ainda não registrada (usa os focos de hoje)
   const [series, setSeries] = useState(null);
   const [currentTaskId, setCurrentTaskId] = useState(null);
-  const [isLoaded, setIsLoaded] = useState(false);
   // Atualizado a cada minuto para o contador do dia virar à meia-noite
   const [clock, setClock] = useState(() => Date.now());
 
@@ -114,6 +105,9 @@ export function TimerProvider({ children }) {
   const settingsRef = useRef(settings);
   const currentTaskIdRef = useRef(currentTaskId);
   const ongoingEndTimeRef = useRef(null);
+  const appStateRef = useRef(AppState.currentState);
+  const osAlertsArmedRef = useRef(false);
+  const scheduledTaskKeyRef = useRef(null);
 
   // Atualiza o plano e o state juntos, para ref e state nunca ficarem diferentes
   const updateRun = useCallback((newSegments, newProcessed) => {
@@ -122,6 +116,58 @@ export function TimerProvider({ children }) {
     setSegments(newSegments);
     setProcessed(newProcessed);
   }, []);
+
+  const hydrateTimer = useCallback(
+    (saved) => {
+      if (!saved || typeof saved !== "object" || Array.isArray(saved)) {
+        return;
+      }
+      // timerTypeId, seconds e endTime vêm da versão anterior do timer
+      const savedTypeId = getTypeById(saved.typeId ?? saved.timerTypeId).id;
+      setTypeId(savedTypeId);
+      const rawPaused = saved.pausedSeconds ?? saved.seconds;
+      setPausedSeconds(
+        typeof rawPaused === "number" &&
+          Number.isFinite(rawPaused) &&
+          rawPaused >= 0
+          ? rawPaused
+          : null,
+      );
+      setPausedElapsedMs(normalizeElapsedMs(saved.pausedElapsedMs));
+      // `stats` é o contador só de hoje da versão anterior
+      const initialHistory =
+        saved.history &&
+        typeof saved.history === "object" &&
+        !Array.isArray(saved.history)
+          ? normalizeHistory(saved.history)
+          : historyFromLegacyStats(
+              saved.stats,
+              DEFAULT_SETTINGS.durations.focus,
+            );
+      historyRef.current = initialHistory;
+      setHistory(initialHistory);
+      const savedSeries = normalizeSeries(saved.series);
+      seriesRef.current = savedSeries;
+      setSeries(savedSeries);
+      const normalizedTaskId = normalizeTaskId(saved.currentTaskId);
+      currentTaskIdRef.current = normalizedTaskId;
+      setCurrentTaskId(normalizedTaskId);
+      const validSegments = normalizeSavedSegments(saved.segments);
+      if (validSegments) {
+        const savedProcessed =
+          Number.isInteger(saved.processed) && saved.processed >= 0
+            ? Math.min(saved.processed, validSegments.length)
+            : 0;
+        updateRun(validSegments, savedProcessed);
+      } else if (
+        typeof saved.endTime === "number" &&
+        Number.isFinite(saved.endTime)
+      ) {
+        updateRun([{ typeId: savedTypeId, endTime: saved.endTime }], 0);
+      }
+    },
+    [updateRun],
+  );
 
   // Valores derivados: calculados a cada render, não guardados
   const timerRunning = segments != null;
@@ -134,6 +180,50 @@ export function TimerProvider({ children }) {
   const todayCount = getTodayCount(history, clock);
   const seriesCount = getSeriesCount(series, todayCount, clock);
   const currentTask = tasks.find((t) => t.id === currentTaskId) ?? null;
+  const currentTaskAlertKey = currentTask
+    ? `${currentTask.id}\0${currentTask.description}`
+    : currentTaskId;
+
+  // `usePersistedStorage` só grava depois de `isLoaded`, então `settingsLoaded && tasksLoaded`
+  // já equivale a `ready` no momento da escrita, evitando estado espelhado ou efeito extra.
+  const persistedTaskIdForSave =
+    settingsLoaded && tasksLoaded && currentTaskId != null && !currentTask
+      ? null
+      : currentTaskId;
+
+  // Salva sempre que algo relevante muda (o tempo ao vivo não precisa ser salvo)
+  const valueToSave = useMemo(
+    () => ({
+      typeId,
+      pausedSeconds,
+      pausedElapsedMs,
+      segments,
+      processed,
+      history,
+      series,
+      currentTaskId: persistedTaskIdForSave,
+    }),
+    [
+      typeId,
+      pausedSeconds,
+      pausedElapsedMs,
+      segments,
+      processed,
+      history,
+      series,
+      persistedTaskIdForSave,
+    ],
+  );
+
+  const { isLoaded } = usePersistedStorage({
+    storageKey: TIMER_STORAGE_KEY,
+    onHydrate: hydrateTimer,
+    valueToSave,
+    parseErrorMessage: "Estado do timer inválido, usando padrão",
+    loadErrorMessage: "Erro ao carregar o timer",
+    saveErrorMessage: "Erro ao salvar o timer",
+  });
+
   // Só processa ciclos depois de tudo carregado, senão os pomodoros somados numa tarefa
   // seriam sobrescritos quando a lista de tarefas terminasse de carregar
   const ready = isLoaded && settingsLoaded && tasksLoaded;
@@ -146,76 +236,6 @@ export function TimerProvider({ children }) {
     currentTaskIdRef.current = persistedTaskId;
   }, [history, settings, persistedTaskId]);
 
-  // Carrega o estado salvo ao abrir o app
-
-  useEffect(() => {
-    const getData = async () => {
-      try {
-        const jsonValue = await AsyncStorage.getItem(TIMER_STORAGE_KEY);
-        if (jsonValue != null) {
-          let saved = null;
-          try {
-            saved = JSON.parse(jsonValue);
-          } catch (parseError) {
-            console.warn("Estado do timer inválido, usando padrão", parseError);
-          }
-          if (saved && typeof saved === "object" && !Array.isArray(saved)) {
-            // timerTypeId, seconds e endTime vêm da versão anterior do timer
-            const savedTypeId = getTypeById(
-              saved.typeId ?? saved.timerTypeId,
-            ).id;
-            setTypeId(savedTypeId);
-            const rawPaused = saved.pausedSeconds ?? saved.seconds;
-            setPausedSeconds(
-              typeof rawPaused === "number" &&
-                Number.isFinite(rawPaused) &&
-                rawPaused >= 0
-                ? rawPaused
-                : null,
-            );
-            setPausedElapsedMs(normalizeElapsedMs(saved.pausedElapsedMs));
-            // `stats` é o contador só de hoje da versão anterior
-            const initialHistory =
-              saved.history &&
-              typeof saved.history === "object" &&
-              !Array.isArray(saved.history)
-                ? normalizeHistory(saved.history)
-                : historyFromLegacyStats(
-                    saved.stats,
-                    DEFAULT_SETTINGS.durations.focus,
-                  );
-            historyRef.current = initialHistory;
-            setHistory(initialHistory);
-            const savedSeries = normalizeSeries(saved.series);
-            seriesRef.current = savedSeries;
-            setSeries(savedSeries);
-            const normalizedTaskId = normalizeTaskId(saved.currentTaskId);
-            currentTaskIdRef.current = normalizedTaskId;
-            setCurrentTaskId(normalizedTaskId);
-            const validSegments = normalizeSavedSegments(saved.segments);
-            if (validSegments) {
-              const savedProcessed =
-                Number.isInteger(saved.processed) && saved.processed >= 0
-                  ? Math.min(saved.processed, validSegments.length)
-                  : 0;
-              updateRun(validSegments, savedProcessed);
-            } else if (
-              typeof saved.endTime === "number" &&
-              Number.isFinite(saved.endTime)
-            ) {
-              updateRun([{ typeId: savedTypeId, endTime: saved.endTime }], 0);
-            }
-          }
-        }
-        setIsLoaded(true);
-      } catch (e) {
-        // Sem isLoaded, nada é gravado e o timer salvo não é sobrescrito
-        console.warn("Erro ao carregar o timer", e);
-      }
-    };
-    getData();
-  }, [updateRun]);
-
   // Força um render por minuto e ao voltar para o app, para o "focos hoje" virar o dia
   useEffect(() => {
     const updateClock = () => setClock(Date.now());
@@ -227,46 +247,16 @@ export function TimerProvider({ children }) {
     });
     return () => {
       clearInterval(intervalId);
-      subscription.remove();
+      subscription?.remove();
     };
   }, []);
 
   // Libera os players de áudio ao desmontar o provider
   useEffect(() => {
     return () => {
-      releaseCycleSounds();
+      releaseCycleAlerts();
     };
   }, []);
-
-  // Salva sempre que algo relevante muda (o tempo ao vivo não precisa ser salvo)
-  useEffect(() => {
-    if (!isLoaded) {
-      return;
-    }
-    const jsonValue = JSON.stringify({
-      typeId,
-      pausedSeconds,
-      pausedElapsedMs,
-      segments,
-      processed,
-      history,
-      series,
-      currentTaskId: persistedTaskId,
-    });
-    AsyncStorage.setItem(TIMER_STORAGE_KEY, jsonValue).catch((e) =>
-      console.warn("Erro ao salvar o timer", e),
-    );
-  }, [
-    typeId,
-    pausedSeconds,
-    pausedElapsedMs,
-    segments,
-    processed,
-    history,
-    series,
-    persistedTaskId,
-    isLoaded,
-  ]);
 
   const reconcileFinished = useCallback(
     (plan, finished, now) => {
@@ -285,27 +275,19 @@ export function TimerProvider({ children }) {
         (s) => s.typeId === "focus",
       );
       const focusDone = focusSegments.length;
-      const appActive = AppState.currentState === "active";
-      if (
-        shouldVibrateInApp({
-          finishedSegments,
-          now,
-          settings: currentSettings,
-          appActive,
-        })
-      ) {
-        Vibration.vibrate(VIBRATION_PATTERN);
-      }
-      const alertSegment = getForegroundAlertSegment({
+      // No desbloqueio o AppState já está "active", mas o SO já avisou se havia
+      // notificação agendada. Na web o stub devolve [] e o alerta em primeiro plano segue.
+      const currentlyActive = AppState.currentState === "active";
+      const skipBecauseOsAlreadyAlerted =
+        currentlyActive &&
+        appStateRef.current !== "active" &&
+        osAlertsArmedRef.current;
+      notifyForegroundCompletion({
         finishedSegments,
         now,
-        appActive,
+        settings: currentSettings,
+        appActive: currentlyActive && !skipBecauseOsAlreadyAlerted,
       });
-      if (alertSegment) {
-        playCycleSound(alertSegment.typeId, {
-          distinctSounds: currentSettings.distinctSounds,
-        });
-      }
       processedRef.current = finished;
       setProcessed(finished);
 
@@ -353,6 +335,8 @@ export function TimerProvider({ children }) {
     (plan, count) => {
       const last = plan[plan.length - 1];
       ongoingEndTimeRef.current = null;
+      osAlertsArmedRef.current = false;
+      scheduledTaskKeyRef.current = null;
       updateRun(null, 0);
       setTypeId(getNextTypeId(last.typeId, count, settingsRef.current));
       setPausedSeconds(null);
@@ -381,7 +365,7 @@ export function TimerProvider({ children }) {
       if (finished >= plan.length) {
         // Acabou o que foi planejado: para no próximo modo sugerido
         finishPlan(plan, count);
-        dismissOngoingNotification();
+        dismissOngoingAlert();
         return;
       }
 
@@ -391,31 +375,38 @@ export function TimerProvider({ children }) {
       setLiveSeconds(getRemainingSeconds(current.endTime, now));
       if (ongoingEndTimeRef.current !== current.endTime) {
         ongoingEndTimeRef.current = current.endTime;
-        showOngoingNotification({
-          typeLabel: getTypeById(current.typeId).display,
+        updateOngoingAlert({
+          typeId: current.typeId,
           endTime: current.endTime,
         });
       }
     };
 
+    appStateRef.current = AppState.currentState;
     tick();
     const intervalId = setInterval(tick, 250);
     const subscription = AppState.addEventListener("change", (state) => {
       if (state === "active") {
+        // Reconcilia antes de marcar ativo, para o tick saber que o ciclo
+        // terminou enquanto o app estava em segundo plano
         tick();
+        appStateRef.current = "active";
+        return;
       }
+      appStateRef.current = state;
     });
 
     return () => {
       clearInterval(intervalId);
-      subscription.remove();
+      subscription?.remove();
     };
   }, [ready, segments, reconcileFinished, finishPlan]);
 
   // Play: planeja os ciclos a partir do tempo atual e agenda notificações e alarmes de áudio
   const startTimer = useCallback(async () => {
-    // Prepara os sons no gesto do usuário (desbloqueia AudioContext na web e pré-carrega no nativo)
-    prepareCycleSounds();
+    if (!ready) {
+      return;
+    }
     const now = Date.now();
     const currentSettings = settingsRef.current;
     // Parado, o tempo na tela é o pausado ou a duração cheia. Calculado aqui (e não
@@ -438,37 +429,26 @@ export function TimerProvider({ children }) {
     updateRun(plan, 0);
     setLiveSeconds(startSeconds);
     ongoingEndTimeRef.current = plan[0].endTime;
-    const plannedNotifications = plan.map((segment, index) => ({
-      ...getSegmentNotification(plan, index, currentSettings, currentTask),
-      typeId: segment.typeId,
-      date: segment.endTime,
-    }));
-    const audioAlarmsPromise = scheduleCycleAlarms(plannedNotifications, {
-      distinctSounds: currentSettings.distinctSounds,
+    scheduledTaskKeyRef.current = currentTaskAlertKey;
+    const ids = await scheduleCycleAlerts({
+      plan,
+      settings: currentSettings,
+      task: currentTask,
+      isStillActive: () => segmentsRef.current === plan,
+      isStopped: () => segmentsRef.current == null,
     });
-    const ongoingPromise = showOngoingNotification({
-      typeLabel: getTypeById(typeId).display,
-      endTime: plan[0].endTime,
-    });
-
-    const ids = await scheduleTimerNotifications(plannedNotifications, {
-      vibrate: currentSettings.vibrate,
-      distinctSounds: currentSettings.distinctSounds,
-    });
-    // Pausou ou trocou de modo enquanto as notificações eram agendadas
-    if (segmentsRef.current !== plan) {
-      await Promise.all([ongoingPromise, audioAlarmsPromise]);
-      const stopped = segmentsRef.current == null;
-      if (stopped) {
-        await cancelCycleAlarms();
-      }
-      await cancelTimerNotifications(
-        ids,
-        stopped ? undefined : { dismissOngoing: false },
-      );
-      return;
+    if (segmentsRef.current === plan) {
+      osAlertsArmedRef.current = Array.isArray(ids) && ids.length > 0;
     }
-  }, [typeId, pausedSeconds, pausedElapsedMs, currentTask, updateRun]);
+  }, [
+    ready,
+    typeId,
+    pausedSeconds,
+    pausedElapsedMs,
+    currentTask,
+    currentTaskAlertKey,
+    updateRun,
+  ]);
 
   // Pausa: guarda quanto faltava no ciclo atual e cancela os avisos
   const pauseTimer = useCallback(() => {
@@ -489,8 +469,9 @@ export function TimerProvider({ children }) {
       setPausedElapsedMs(getElapsedMs(current, now));
       updateRun(null, 0);
     }
-    cancelCycleAlarms();
-    cancelTimerNotifications();
+    osAlertsArmedRef.current = false;
+    scheduledTaskKeyRef.current = null;
+    cancelCycleAlerts();
   }, [reconcileFinished, finishPlan, updateRun]);
 
   const toggleTimer = useCallback(() => {
@@ -504,17 +485,21 @@ export function TimerProvider({ children }) {
   // Trocar de modo manualmente sempre para o timer e começa com a duração cheia
   const toggleTimerType = useCallback(
     (newTimerType) => {
+      if (!ready) {
+        return;
+      }
       ongoingEndTimeRef.current = null;
+      osAlertsArmedRef.current = false;
+      scheduledTaskKeyRef.current = null;
       if (timerRunning) {
-        cancelCycleAlarms();
-        cancelTimerNotifications();
+        cancelCycleAlerts();
       }
       updateRun(null, 0);
       setTypeId(newTimerType.id);
       setPausedSeconds(null);
       setPausedElapsedMs(0);
     },
-    [timerRunning, updateRun],
+    [ready, timerRunning, updateRun],
   );
 
   // Restaura o histórico de um backup, somando ao atual (ver mergeHistory)
@@ -537,8 +522,39 @@ export function TimerProvider({ children }) {
     setCurrentTaskId(normalized);
   }, []);
 
+  // Se a tarefa do foco muda no meio do ciclo, o aviso agendado precisa citar a nova
+  useEffect(() => {
+    if (!ready || segments == null) {
+      return;
+    }
+    if (scheduledTaskKeyRef.current === currentTaskAlertKey) {
+      return;
+    }
+    scheduledTaskKeyRef.current = currentTaskAlertKey;
+    const plan = segmentsRef.current;
+    if (plan == null) {
+      return;
+    }
+    const remaining = plan.slice(countFinishedSegments(plan, Date.now()));
+    if (remaining.length === 0) {
+      return;
+    }
+    void rescheduleRemainingCycleAlerts({
+      plan: remaining,
+      settings: settingsRef.current,
+      task: currentTask,
+      isStillActive: () => segmentsRef.current === plan,
+      isStopped: () => segmentsRef.current == null,
+    }).then((ids) => {
+      if (segmentsRef.current === plan) {
+        osAlertsArmedRef.current = Array.isArray(ids) && ids.length > 0;
+      }
+    });
+  }, [ready, segments, currentTask, currentTaskAlertKey]);
+
   const value = useMemo(
     () => ({
+      isLoaded,
       timerType,
       timerRunning,
       timerPaused,
@@ -554,6 +570,7 @@ export function TimerProvider({ children }) {
       toggleTimerType,
     }),
     [
+      isLoaded,
       timerType,
       timerRunning,
       timerPaused,

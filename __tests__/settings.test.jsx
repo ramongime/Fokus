@@ -1,18 +1,18 @@
 import { fireEvent, render, waitFor } from "@testing-library/react-native";
 import Settings from "../app/settings";
 import { buildBackup } from "../components/context/backupLogic";
-import { pickBackupFile } from "../components/context/pickBackupFile";
-import { shareBackup } from "../components/context/shareBackup";
+import {
+  pick as pickBackupFile,
+  share as shareBackup,
+} from "../services/backupStorage";
 import useSettingsContext from "../components/context/useSettingsContext";
 import useTaskContext from "../components/context/useTaskContext";
 import useTimerSummaryContext from "../components/context/useTimerSummaryContext";
 import { DEFAULT_SETTINGS } from "../constants/settings";
 
-jest.mock("../components/context/shareBackup", () => ({
-  shareBackup: jest.fn(() => Promise.resolve(true)),
-}));
-jest.mock("../components/context/pickBackupFile", () => ({
-  pickBackupFile: jest.fn(),
+jest.mock("../services/backupStorage", () => ({
+  share: jest.fn(() => Promise.resolve(true)),
+  pick: jest.fn(),
 }));
 jest.mock("../components/context/useSettingsContext", () => jest.fn());
 jest.mock("../components/context/useTaskContext", () => jest.fn());

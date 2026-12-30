@@ -1,7 +1,8 @@
 import { getDocumentAsync } from "expo-document-picker";
 import { File } from "expo-file-system";
-import { MAX_BACKUP_LENGTH } from "./backupLogic";
-import { pickBackupFile } from "./pickBackupFile";
+import { Share } from "react-native";
+import { MAX_BACKUP_LENGTH } from "../components/context/backupLogic";
+import { pick, share } from "./backupStorage";
 
 const mockText = jest.fn(() => Promise.resolve('{"app":"fokus"}'));
 const mockDelete = jest.fn();
@@ -18,7 +19,7 @@ jest.mock("expo-file-system", () => ({
   })),
 }));
 
-describe("pickBackupFile (nativo)", () => {
+describe("backupStorage (nativo)", () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockFileSize = 20;
@@ -30,7 +31,7 @@ describe("pickBackupFile (nativo)", () => {
       assets: [{ uri: "file:///cache/backup.json", size: 20 }],
     });
 
-    await expect(pickBackupFile()).resolves.toBe('{"app":"fokus"}');
+    await expect(pick()).resolves.toBe('{"app":"fokus"}');
     expect(getDocumentAsync).toHaveBeenCalledWith(
       expect.objectContaining({ copyToCacheDirectory: true, multiple: false }),
     );
@@ -41,7 +42,7 @@ describe("pickBackupFile (nativo)", () => {
 
   it("devolve null quando a pessoa cancela", async () => {
     getDocumentAsync.mockResolvedValueOnce({ canceled: true, assets: null });
-    await expect(pickBackupFile()).resolves.toBeNull();
+    await expect(pick()).resolves.toBeNull();
     expect(File).not.toHaveBeenCalled();
   });
 
@@ -50,7 +51,7 @@ describe("pickBackupFile (nativo)", () => {
       canceled: false,
       assets: [{ uri: "file:///x.json", size: MAX_BACKUP_LENGTH + 1 }],
     });
-    await expect(pickBackupFile()).rejects.toMatchObject({
+    await expect(pick()).rejects.toMatchObject({
       userMessage: "Arquivo grande demais para um backup do Fokus.",
     });
     expect(mockText).not.toHaveBeenCalled();
@@ -64,10 +65,45 @@ describe("pickBackupFile (nativo)", () => {
       canceled: false,
       assets: [{ uri: "file:///cache/huge.json" }],
     });
-    await expect(pickBackupFile()).rejects.toMatchObject({
+    await expect(pick()).rejects.toMatchObject({
       userMessage: "Arquivo grande demais para um backup do Fokus.",
     });
     expect(mockText).not.toHaveBeenCalled();
     expect(mockDelete).toHaveBeenCalledTimes(1);
+  });
+
+  it("recusa arquivo grande mesmo quando o seletor informa size 0 ou menor que o arquivo copiado", async () => {
+    for (const reportedSize of [0, 10]) {
+      jest.clearAllMocks();
+      mockFileSize = MAX_BACKUP_LENGTH + 1;
+      getDocumentAsync.mockResolvedValueOnce({
+        canceled: false,
+        assets: [{ uri: "file:///cache/spoofed.json", size: reportedSize }],
+      });
+      await expect(pick()).rejects.toMatchObject({
+        userMessage: "Arquivo grande demais para um backup do Fokus.",
+      });
+      expect(mockText).not.toHaveBeenCalled();
+      expect(mockDelete).toHaveBeenCalledTimes(1);
+    }
+  });
+
+  it("compartilha o backup via Share e indica se o usuário cancelou", async () => {
+    const shareSpy = jest
+      .spyOn(Share, "share")
+      .mockResolvedValueOnce({ action: Share.sharedAction })
+      .mockResolvedValueOnce({ action: Share.dismissedAction });
+
+    await expect(
+      share({ fileName: "fokus-backup.json", json: '{"app":"fokus"}' }),
+    ).resolves.toBe(true);
+    await expect(
+      share({ fileName: "fokus-backup.json", json: '{"app":"fokus"}' }),
+    ).resolves.toBe(false);
+    expect(shareSpy).toHaveBeenCalledWith({
+      title: "fokus-backup.json",
+      message: '{"app":"fokus"}',
+    });
+    shareSpy.mockRestore();
   });
 });

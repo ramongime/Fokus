@@ -31,7 +31,7 @@ const setup = () =>
 
 // Vários toques antes de a tela redesenhar (celular lento, dedo rápido)
 const pressFast = (button, times) =>
-  act(async () => {
+  act(() => {
     for (let i = 0; i < times; i += 1) {
       fireEvent.press(button);
     }

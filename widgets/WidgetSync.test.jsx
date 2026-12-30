@@ -23,6 +23,7 @@ const settings = {
 
 const mockTimer = (overrides) =>
   useTimerContext.mockReturnValue({
+    isLoaded: true,
     timerType: focus,
     seconds: 1500,
     timerRunning: false,
@@ -144,5 +145,14 @@ describe("WidgetSync", () => {
     mockTimer({ timerRunning: true, seconds: 1200, segments });
     await rerender(<WidgetSync />);
     expect(FokusWidget.updateSnapshot).toHaveBeenCalledTimes(2);
+  });
+
+  it("não publica snapshot nem timeline antes de TimerProvider hidratar", async () => {
+    Platform.OS = "ios";
+    mockTimer({ isLoaded: false });
+    await render(<WidgetSync />);
+
+    expect(FokusWidget.updateSnapshot).not.toHaveBeenCalled();
+    expect(FokusWidget.updateTimeline).not.toHaveBeenCalled();
   });
 });

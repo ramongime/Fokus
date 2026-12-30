@@ -15,7 +15,6 @@ import {
   MAX_PLANNED_SEGMENTS,
   normalizeElapsedMs,
   normalizeSavedSegments,
-  normalizeSettings,
   shouldVibrateInApp,
 } from "./timerLogic";
 import { DEFAULT_SETTINGS } from "../../constants/settings";
@@ -216,39 +215,6 @@ describe("getSegmentNotification", () => {
   });
 });
 
-describe("normalizeSettings", () => {
-  it("usa os padrões quando não há nada salvo ou o payload é inválido", () => {
-    expect(normalizeSettings()).toEqual(DEFAULT_SETTINGS);
-    expect(normalizeSettings(null)).toEqual(DEFAULT_SETTINGS);
-    expect(normalizeSettings("invalid")).toEqual(DEFAULT_SETTINGS);
-    expect(normalizeSettings([])).toEqual(DEFAULT_SETTINGS);
-    expect(
-      normalizeSettings({ durations: null, longBreakInterval: Infinity }),
-    ).toEqual(DEFAULT_SETTINGS);
-  });
-
-  it("mantém valores válidos e corrige os inválidos", () => {
-    expect(
-      normalizeSettings({
-        autoStartCycles: false,
-        vibrate: "sim",
-        distinctSounds: false,
-        longBreakInterval: 99,
-        dailyFocusGoal: 99,
-        durations: { focus: 50, short: 0, long: "abc", extra: 3 },
-      }),
-    ).toEqual({
-      autoStartCycles: false,
-      vibrate: true,
-      distinctSounds: false,
-      hasSeenWelcome: false,
-      longBreakInterval: 8,
-      dailyFocusGoal: 12,
-      durations: { focus: 50, short: 5, long: 15 },
-    });
-  });
-});
-
 describe("getForegroundAlertSegment & shouldVibrateInApp", () => {
   const justFinished = [{ typeId: "focus", endTime: NOW - 1000 }];
   const base = {
@@ -328,6 +294,29 @@ describe("normalizeSavedSegments", () => {
         { typeId: "unknown", startTime: 1000, endTime: 2000 },
       ]),
     ).toEqual([{ typeId: "focus", startTime: 1000, endTime: 2000 }]);
+  });
+
+  it("remove startTime inválido, normaliza elapsedMs e descarta propriedades extras", () => {
+    const normalized = normalizeSavedSegments([
+      {
+        typeId: "focus",
+        startTime: "bad",
+        endTime: 2000,
+        elapsedMs: -5,
+        extra: "x",
+      },
+      {
+        typeId: "focus",
+        startTime: 1000,
+        endTime: 2000,
+        elapsedMs: 60_000,
+      },
+    ]);
+    expect(normalized).toEqual([
+      { typeId: "focus", endTime: 2000 },
+      { typeId: "focus", startTime: 1000, endTime: 2000, elapsedMs: 60_000 },
+    ]);
+    expect(getSegmentMinutes(normalized[0], DEFAULT_SETTINGS)).toBe(25);
   });
 });
 

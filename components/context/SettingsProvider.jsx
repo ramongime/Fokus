@@ -1,13 +1,7 @@
-import AsyncStorage from "@react-native-async-storage/async-storage";
-import {
-  createContext,
-  useCallback,
-  useEffect,
-  useMemo,
-  useState,
-} from "react";
+import { createContext, useCallback, useMemo, useState } from "react";
 import { DEFAULT_SETTINGS } from "../../constants/settings";
-import { normalizeSettings } from "./timerLogic";
+import { normalizeSettings } from "./settingsLogic";
+import { usePersistedStorage } from "./usePersistedStorage";
 
 /*
  * Configurações do usuário (emendar ciclos, durações, intervalo da pausa longa),
@@ -24,41 +18,19 @@ const SETTINGS_STORAGE_KEY = "fokus-settings";
 
 export function SettingsProvider({ children }) {
   const [settings, setSettings] = useState(DEFAULT_SETTINGS);
-  const [isLoaded, setIsLoaded] = useState(false);
 
-  // Carrega as configurações salvas ao abrir o app
-  useEffect(() => {
-    const getData = async () => {
-      try {
-        const jsonValue = await AsyncStorage.getItem(SETTINGS_STORAGE_KEY);
-        if (jsonValue != null) {
-          try {
-            setSettings(normalizeSettings(JSON.parse(jsonValue)));
-          } catch (parseError) {
-            console.warn(
-              "Configurações salvas inválidas, usando padrão",
-              parseError,
-            );
-          }
-        }
-        setIsLoaded(true);
-      } catch (e) {
-        // Sem isLoaded, nada é gravado e as configurações salvas não são sobrescritas
-        console.warn("Erro ao carregar configurações", e);
-      }
-    };
-    getData();
+  const hydrateSettings = useCallback((parsed) => {
+    setSettings(normalizeSettings(parsed));
   }, []);
 
-  // Salva a cada mudança, mas só depois de carregar (para não gravar os padrões por cima)
-  useEffect(() => {
-    if (!isLoaded) {
-      return;
-    }
-    AsyncStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(settings)).catch(
-      (e) => console.warn("Erro ao salvar configurações", e),
-    );
-  }, [settings, isLoaded]);
+  const { isLoaded } = usePersistedStorage({
+    storageKey: SETTINGS_STORAGE_KEY,
+    onHydrate: hydrateSettings,
+    valueToSave: settings,
+    parseErrorMessage: "Configurações salvas inválidas, usando padrão",
+    loadErrorMessage: "Erro ao carregar configurações",
+    saveErrorMessage: "Erro ao salvar configurações",
+  });
 
   const setAutoStartCycles = useCallback((autoStartCycles) => {
     setSettings((oldState) => ({
@@ -118,7 +90,13 @@ export function SettingsProvider({ children }) {
 
   // Restaura as configurações de um backup (normalizadas, como qualquer valor salvo)
   const replaceSettings = useCallback((raw) => {
-    setSettings((oldState) => normalizeSettings({ ...oldState, ...raw }));
+    setSettings((oldState) =>
+      normalizeSettings({
+        ...oldState,
+        ...raw,
+        hasSeenWelcome: oldState.hasSeenWelcome || raw?.hasSeenWelcome === true,
+      }),
+    );
   }, []);
 
   const value = useMemo(

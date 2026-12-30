@@ -14,7 +14,7 @@ In a client-only key-value storage model lacking an integrated database migratio
 2. **Schema Drift Across Application Updates**:
    As features evolved across releases:
    - Task identifiers changed from numeric timestamps (`1728420000000`) to string tokens (`"1728420000000"`). Comparing route params from Expo Router (strings) against numeric task IDs caused strict equality checks (`===`) to fail, preventing task editing.
-   - Session tracking transitioned from a single-day volatile counter (`stats: { date, count }`) to a rolling 90-day analytical map (`history: { [date]: { count, minutes } }`).
+   - Session tracking transitioned from a single-day volatile counter (`stats: { date, count }`) to a rolling 90-day analytical map (`history: { [date]: { count, minutes } }`, later expanded to 365 days in ADR 0009).
    - Newly introduced settings keys could be missing from stored JSON, or legacy values could exceed UI layout bounds.
 
 ## Decision
@@ -74,5 +74,5 @@ This guarantees that focus cycle increments are never credited against an unhydr
 - **Defensive Resilience**: Corrupt or malformed storage payloads gracefully fall back to bounded default values instead of crashing the interface.
 
 ### Negative
-- **Boilerplate in Providers**: Each context provider must independently manage `isLoaded` lifecycle flags and guarded write effects.
+- **Shared Hydration Hook**: Providers share `usePersistedStorage`, which marks `isLoaded` when the read settles and writes only after a successful load, so a failed `getItem` cannot overwrite saved data.
 - **Maintenance Overhead**: Schema modifications require updating normalization functions and preserving compatibility parsers for legacy schemas.

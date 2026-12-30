@@ -79,8 +79,9 @@ Notifications.setNotificationHandler({
 });
 
 let permissionPromise = null;
+let channelsReady = false;
 
-// Cria os canais (Android) e pede permissão só se ainda não foi concedida.
+// Cria os canais (Android) uma vez por sessão e pede permissão só se ainda não foi concedida.
 // Se a pessoa negar, o timer funciona normalmente, só sem os avisos.
 // Coalesce chamadas concorrentes (ex.: ongoing + scheduleTimerNotifications no Play).
 const ensurePermission = () => {
@@ -89,7 +90,7 @@ const ensurePermission = () => {
   }
   permissionPromise = (async () => {
     try {
-      if (Platform.OS === "android") {
+      if (Platform.OS === "android" && !channelsReady) {
         for (const channelId of [LEGACY_CHANNEL_ID, ...OBSOLETE_CHANNEL_IDS]) {
           await Notifications.deleteNotificationChannelAsync(channelId);
         }
@@ -111,6 +112,7 @@ const ensurePermission = () => {
           sound: null,
           enableVibrate: false,
         });
+        channelsReady = true;
       }
 
       const { granted } = await Notifications.getPermissionsAsync();

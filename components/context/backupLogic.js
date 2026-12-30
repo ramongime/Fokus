@@ -4,8 +4,8 @@
  * fica de fora, porque não faz sentido restaurá-lo em outro momento ou aparelho.
  */
 import { normalizeHistory } from "./historyLogic";
+import { normalizeSettings } from "./settingsLogic";
 import { normalizeStoredTasks } from "./taskLogic";
-import { normalizeSettings } from "./timerLogic";
 
 export const BACKUP_APP = "fokus";
 export const BACKUP_VERSION = 1;

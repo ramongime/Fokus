@@ -14,7 +14,7 @@ When business logic is conflated with UI component lifecycles, critical architec
 
 ## Decision
 
-We decided to isolate all temporal arithmetic, plan generation, and analytical aggregations into pure functional modules: `timerLogic.js` and `historyLogic.js`.
+We decided to isolate all temporal arithmetic, plan generation, and analytical aggregations into pure functional modules: `timerLogic.js`, `settingsLogic.js`, `historyLogic.js`, `taskLogic.js`, `backupLogic.js`, and `widgets/widgetLogic.js`.
 
 The implementation adheres to four architectural rules:
 
@@ -30,7 +30,7 @@ The implementation adheres to four architectural rules:
    - `getNextTypeId(finishedTypeId, focusCount, settings)` deterministically returns `"long"`, `"short"`, or `"focus"`.
    - `addFocusSessions(history, sessions, now)` returns a new history object retaining only the last `HISTORY_DAYS` calendar days (90 originally, 365 since the backup release).
    - `getStreak(history, now)` calculates consecutive daily streaks, dynamically offsetting to yesterday if today has no logged focus yet.
-4. **Isolated Unit Test Coverage**: Pure functions are verified directly in `timerLogic.test.js` and `historyLogic.test.js` using Jest. Testing complex multi-cycle sequences and calendar edge cases requires zero mocking or timer manipulation.
+4. **Isolated Unit Test Coverage**: Pure functions are verified directly in `timerLogic.test.js`, `settingsLogic.test.js`, `historyLogic.test.js`, `taskLogic.test.js`, `backupLogic.test.js`, and `widgets/widgetLogic.test.js` using Jest. Testing complex multi-cycle sequences and calendar edge cases requires zero mocking or timer manipulation.
 
 ## Consequences
 

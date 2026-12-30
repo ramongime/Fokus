@@ -224,6 +224,15 @@ export const cancelCycleAlarms = async () => {
 
 export const releaseCycleSounds = () => {
   clearScheduledAlarms();
-  audioContext?.removeEventListener?.("statechange", reconcileAlarms);
+  const current = audioContext;
   audioContext = null;
+  if (!current) {
+    return;
+  }
+  current.removeEventListener?.("statechange", reconcileAlarms);
+  try {
+    current.close?.()?.catch?.(() => {});
+  } catch {
+    // Contexto já fechado ou fechamento não suportado
+  }
 };
